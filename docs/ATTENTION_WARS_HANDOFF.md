@@ -1,5 +1,25 @@
 # The Draft - preview pass before Cupsey
 
+## Next implementation pass for Claude
+
+Start from this branch's five-exchange implementation. The rest of this document records the original pass. Use the alias rule in AI_HANDOFF.md across all files and media.
+
+**Verified deployment state:** Render /healthz reported 662b376. That commit on main reverted the five-exchange pass (402a14e). A normal merge of this branch cannot restore the reverted files. Build and test on this branch. When approval comes, prepare a fresh branch from then-current main that restores the reverted feature and applies the tuning commits. Check the resulting diff and verify /healthz after deployment. Preserve branch work and do not force-push or deploy during development.
+
+### Make the draft matter in a full match
+
+- Start from the existing five-card, five-exchange game, simultaneous commitments, persistent control, and stance resolution. In the current rules an unattended enemy-held location flips to any card, so trading uncontested claims can preserve a leader's margin while most draft abilities never fire. CHILLGUY's current payoff message is cosmetic in that situation.
+- Implement a small, provisional tuning rule: when a card attacks an enemy-held location alone, compare its existing power calculation (with its own applicable ability, without a stance matchup bonus) against that location's standing defense. Try defense 5 as the initial value against the sample pool. It takes strictly more than defense to flip; a tie holds. Neutral locations are still freely claimable. With two arrivals, use the existing clash rules. Preserve the opening REMIX threat rules independently.
+- Give CHILLGUY a narrow exception or bonus at The Trenches against unattended standing defense. A 4-Hype ordinary card should fail there; CHILLGUY should succeed. An opposing commitment there removes that edge and sends it through the normal clash. Update the same ability description on the draft board, hand, projected power, reveal, and recap. Show which number or ability decided a takeover; represent a blocked raid visibly too.
+- Treat those numbers as initial tuning, not settled balance. Test a spread-out match and a match where a trailing player actively contests. Avoid a defense so large that a low-Hype draft becomes doomed. Keep the opening information readable: ownership, standing defense for held targets, and whether your current card can beat it if nobody arrives.
+
+### Check these before handing back
+
+1. An ordinary low-power card can claim a neutral location; the same card cannot flip an unattended enemy-held location. A strong card can. A tie holds. Verify CHILLGUY's conditional win and a counterplay where an opponent shows up and wins. Match recap should credit the actual takeover card and exchange, even if a later card simply defends that location.
+2. Play a full two-seat draft and match on desktop and at 360 CSS pixels, using Socio and Cupsey or Bot 1 and Bot 2. Check the last pick reliably reaches Starting Fives without a reload, the sticky dock keeps the lock button reachable, commitments stay hidden, and final result and rematch work. Run npm test. Report the exact matches played, scores, clashes, and what the losing player could have done.
+3. Keep the sample pool for this tuning pass. The public-facing vision remains fresh Pump.fun launches with real thumbnails. If a verified fresh batch is already available, use it for the candidate; otherwise leave it labeled and keep live ingestion for later. No extra Grok pass needed.
+4. Re-record only after the mechanic works. Show Draft Night's pick reveal, the five lineup cards carrying into the arena, and a late card winning a spot another card would have failed to take. Keep the clip readable at real speed for the deciding move. Return the tested branch and clip for review before changing main.
+
 Reviewed December 5, 2026 on [Render](https://draft-night-n3zc.onrender.com). Start from the existing [repo](https://github.com/tylerlennon09/the-draft) and read docs/AI_HANDOFF.md and docs/PROJECT_BRIEF.md. The hosted section supersedes the older hosting blocker. Do this work on a feature branch for local review. Pushing main deploys automatically, so wait for Socio to approve that step.
 
 ## What I saw
