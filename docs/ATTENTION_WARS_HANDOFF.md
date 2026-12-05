@@ -1,5 +1,13 @@
 # The Draft - preview pass before Cupsey
 
+## Next task: solo practice from the homepage
+
+The hosted build requires two people. Add a prominent **Play vs Bot** action alongside **Create private room** so a visitor can try Draft Night and Attention Wars immediately. Keep the live private-invite flow available.
+
+- Start with the same frozen sample pool and snake draft. The bot fills seat two automatically, makes legal picks with a short delay, and goes through the same reveal UI. A solo player can choose a name or use a generic default. Use Bot 1 for the automated opponent. No real names in fixtures, assets, or clips.
+- Carry both starting fives into the existing five-exchange Attention Wars match. On the server, have the bot choose one unused card, a location, and a stance using public state only. Let it contest held territories and use card abilities where useful. Compute and lock its move independently of the human's hidden commitment. Reuse the existing room, draft, and match transitions. Keep actions idempotent across reconnects and ensure a rematch resets bot state and works without another invite.
+- Verify from the homepage in a single fresh browser session: join without an invite, complete ten picks, see both fives, finish all five exchanges, and rematch. Check 360px and desktop. Separately smoke-test the two-human invite flow. Add focused tests where existing coverage leaves gaps. Open a PR for review before deploying.
+
 Reviewed December 5, 2026 on [Render](https://draft-night-n3zc.onrender.com). Start from the existing [repo](https://github.com/tylerlennon09/the-draft) and read docs/AI_HANDOFF.md and docs/PROJECT_BRIEF.md. The hosted section supersedes the older hosting blocker. Do this work on a feature branch for local review. Pushing main deploys automatically, so wait for Socio to approve that step.
 
 ## What I saw
