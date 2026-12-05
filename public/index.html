@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0420">
+<title>Draft Night · The Draft</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div id="bg" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<!-- Home -->
+<section id="v-home" class="view" hidden>
+  <div class="home-card">
+    <p class="kicker">Private preview</p>
+    <h1 class="wordmark">DRAFT<span>NIGHT</span></h1>
+    <p class="lede">Two players. One frozen pool of meme coins. Five picks each, live on stage — then your exact starting five walks into <b>Attention Wars</b>.</p>
+    <form id="f-create" class="stack">
+      <label>Your name <input name="name" maxlength="18" placeholder="Host" autocomplete="nickname"></label>
+      <button class="btn primary" type="submit">Create private room</button>
+    </form>
+  </div>
+</section>
+
+<!-- Join -->
+<section id="v-join" class="view" hidden>
+  <div class="home-card">
+    <p class="kicker">You're invited</p>
+    <h1 class="wordmark">DRAFT<span>NIGHT</span></h1>
+    <p class="lede" id="join-lede"></p>
+    <form id="f-join" class="stack">
+      <label>Your name <input name="name" maxlength="18" placeholder="Challenger" autocomplete="nickname"></label>
+      <button class="btn primary" type="submit">Take your seat</button>
+    </form>
+  </div>
+</section>
+
+<!-- Message (full room, errors) -->
+<section id="v-msg" class="view" hidden>
+  <div class="home-card">
+    <p class="kicker" id="msg-kicker">Heads up</p>
+    <h2 id="msg-title"></h2>
+    <p class="lede" id="msg-body"></p>
+    <a class="btn" href="/">Start your own Draft Night</a>
+  </div>
+</section>
+
+<!-- Draft Night -->
+<section id="v-draft" class="view" hidden>
+  <header class="hud" id="hud">
+    <div class="hud-player p0" data-side="0"><span class="dot"></span><div><b class="nm"></b><small class="sub"></small></div></div>
+    <div class="hud-center">
+      <div class="clock" id="clock"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" class="track"/><circle cx="20" cy="20" r="17" class="ring" id="clock-ring"/></svg><span id="clock-num">40</span></div>
+      <div class="hud-status"><b id="hud-title">Draft Night</b><small id="hud-sub"></small></div>
+    </div>
+    <div class="hud-player p1" data-side="1"><div><b class="nm"></b><small class="sub"></small></div><span class="dot"></span></div>
+  </header>
+
+  <div class="draft-grid">
+    <div class="left-col">
+      <div class="stage" id="stage">
+        <div class="camera cam-wide" id="camera">
+          <div class="backdrop">
+            <div class="truss"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="led" id="led"><span class="led-k" id="led-k">LIVE</span><span class="led-t" id="led-t">DRAFT NIGHT</span><span class="led-s" id="led-s">Waiting for the room</span></div>
+            <div class="screens"><div class="scr s0" id="scr0"></div><div class="scr s1" id="scr1"></div></div>
+          </div>
+          <div class="beams"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="floor"></div>
+          <div class="podium"><div class="podium-coin" id="podium-coin"></div><div class="podium-base">ON THE CLOCK</div></div>
+          <div class="crowd"></div>
+        </div>
+        <div class="reveal" id="reveal" aria-live="polite"></div>
+        <div class="flash" id="flash"></div>
+        <div class="lobby-panel" id="lobby" hidden>
+          <p class="kicker">Room open</p>
+          <h3>Send this invite to your opponent</h3>
+          <div class="invite-row"><input id="invite-url" readonly><button class="btn primary" id="copy-invite" type="button">Copy</button></div>
+          <p class="muted">One seat left. Draft goes live the moment they join.</p>
+        </div>
+      </div>
+      <div class="rails" id="rails"></div>
+    </div>
+    <div class="board-col">
+      <div class="board-head"><h3>The Board</h3><small id="pool-meta"></small></div>
+      <div class="board" id="board"></div>
+    </div>
+  </div>
+  <div class="your-turn" id="your-turn" hidden>Your pick — tap a coin on the board</div>
+
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet-card" role="dialog" aria-modal="true" aria-label="Coin details">
+      <div id="sheet-body"></div>
+      <div class="sheet-actions"><button class="btn" id="sheet-close" type="button">Back</button><button class="btn primary" id="sheet-pick" type="button">Draft</button></div>
+    </div>
+  </div>
+
+  <div class="fives" id="fives" hidden>
+    <div class="fives-inner">
+      <p class="kicker">Draft Night is complete</p>
+      <h2 class="fives-title">STARTING FIVES</h2>
+      <div class="fives-row r0" id="fives0"></div>
+      <div class="vs">VS</div>
+      <div class="fives-row r1" id="fives1"></div>
+      <button class="btn primary big" id="enter-arena" type="button" hidden>Enter Attention Wars →</button>
+    </div>
+  </div>
+</section>
+
+<!-- Attention Wars -->
+<section id="v-arena" class="view" hidden>
+  <header class="arena-head">
+    <div><p class="kicker">Attention Wars · preview</p><h2>Exchange <span id="ex-no">1</span></h2></div>
+    <div class="arena-vs"><span class="tag p0" id="a-name0"></span><span>vs</span><span class="tag p1" id="a-name1"></span></div>
+  </header>
+  <div class="district" id="district"></div>
+  <div class="arena-banner" id="arena-banner" hidden></div>
+  <div class="arena-controls" id="arena-controls"></div>
+  <div class="hand-wrap">
+    <h3>Your starting five</h3>
+    <div class="hand" id="hand"></div>
+  </div>
+  <details class="carry" id="carry"><summary>Lineups carried from Draft Night (card-by-card)</summary><div id="carry-body"></div></details>
+  <div class="countdown" id="countdown" hidden></div>
+</section>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
