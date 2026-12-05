@@ -1,6 +1,8 @@
 // Draft Night room logic: pure state transitions, no I/O. `now` is injected for tests.
 import { randomBytes } from 'node:crypto';
 import { freezePool, LOCATIONS, STANCES } from './pool.js';
+import { newMatch, resolveExchange, finalize } from './match.js';
+export { power } from './match.js';
 
 // ---- Preview defaults (recorded in docs/AI_HANDOFF.md) ----
 export const PREVIEW = Object.freeze({
@@ -28,7 +30,7 @@ export function createRoom({ name, now }) {
     status: 'lobby',
     seats: [{ token: tok(), name: cleanName(name, 'Host') }, null],
     pool: null, picks: [], deadline: null, startsAt: null, lastPickAt: null,
-    arena: null, version: 1,
+    match: null, entered: [false, false], version: 1,
   };
   return { room, token: room.seats[0].token };
 }
@@ -63,7 +65,7 @@ function applyPick(room, side, card, now, auto) {
   if (room.picks.length === PREVIEW.order.length) {
     room.status = 'complete';
     room.deadline = null;
-    room.arena = newArena(room);
+    room.match = newMatch(1, [lineup(room, 0), lineup(room, 1)]);
   } else {
     room.deadline = now + PREVIEW.revealMs + PREVIEW.clockMs;
   }
@@ -93,121 +95,77 @@ export function tick(room, now) {
 
 export const lineup = (room, side) => room.picks.filter((p) => p.side === side).map((p) => ({ ...room.pool.cards.find((c) => c.id === p.cardId), pickNo: p.n }));
 
-// ---------------- Attention Wars (preview exchange) ----------------
-function newArena(room) {
-  const threats = [];
-  for (const side of [0, 1]) for (const c of lineup(room, side)) if (c.ability.kind === 'opener-threat') threats.push({ side, cardId: c.id, loc: c.ability.loc });
-  return { exchange: 1, threats, commits: [null, null], result: null, revealedAt: null, history: [] };
+
+// ---------------- Attention Wars match ----------------
+const names = (room) => room.seats.map((s) => s.name);
+const cardFn = (room) => (id) => room.pool.cards.find((c) => c.id === id);
+
+/** Players step from the lineup reveal into the arena; stored server-side so a refresh lands in the right phase. */
+export function enterArena(room, { token }) {
+  const side = seatOf(room, token);
+  if (side === null) err(403, 'not_seated', 'Only seated players can enter.');
+  if (room.status !== 'complete') err(409, 'no_arena', 'Attention Wars opens after both starting fives are set.');
+  room.entered[side] = true; room.version++;
 }
 
 export function commit(room, { token, cardId, loc, stance, now }) {
   const side = seatOf(room, token);
   if (side === null) err(403, 'not_seated', 'Only the two seated players can commit.');
-  if (room.status !== 'complete' || !room.arena) err(409, 'no_arena', 'Attention Wars opens after both starting fives are set.');
-  const a = room.arena;
-  if (a.result) err(409, 'revealed', 'This exchange has already been revealed.');
-  if (a.commits[side]) err(409, 'locked', 'Your commitment is already locked.');
-  const mine = lineup(room, side);
-  if (!mine.some((c) => c.id === cardId)) err(400, 'not_yours', 'Commit a card from your own starting five.');
-  if (a.threats.some((t) => t.cardId === cardId)) err(400, 'on_board', 'That card is already on the board.');
+  if (room.status !== 'complete' || !room.match) err(409, 'no_arena', 'Attention Wars opens after both starting fives are set.');
+  const m = room.match;
+  if (m.over) err(409, 'over', 'This match is over. Start a rematch.');
+  if (m.commits[side]) err(409, 'locked', 'Your commitment is already locked.');
+  if (!lineup(room, side).some((c) => c.id === cardId)) err(400, 'not_yours', 'Commit a card from your own starting five.');
+  if (m.used[side].includes(cardId)) err(409, 'used', 'That card has already been played this match.');
   if (!LOCATIONS.some((l) => l.id === loc)) err(400, 'bad_loc', 'Pick one of the three locations.');
   if (!STANCES.some((s) => s.id === stance)) err(400, 'bad_stance', 'Pick Momentum, Defend, or Counter.');
-  a.commits[side] = { cardId, loc, stance, at: now };
-  if (a.commits[0] && a.commits[1]) { a.result = resolve(room); a.revealedAt = now; }
+  m.commits[side] = { cardId, loc, stance, at: now };
+  if (m.commits[0] && m.commits[1]) reveal(room, now);
   room.version++;
 }
 
-export function nextExchange(room, { token }) {
-  if (seatOf(room, token) === null) err(403, 'not_seated', 'Only seated players can reset the exchange.');
-  const a = room.arena;
-  if (!a?.result) err(409, 'not_revealed', 'Finish this exchange first.');
-  a.history.push({ exchange: a.exchange, commits: a.commits, result: a.result });
-  a.exchange++; a.commits = [null, null]; a.result = null; a.revealedAt = null;
+function reveal(room, now) {
+  const m = room.match, before = { ...m.control };
+  const r = resolveExchange({ card: cardFn(room), control: m.control, threat: m.threat, exchange: m.exchange, commits: m.commits, names: names(room) });
+  m.log.push({ exchange: m.exchange, commits: m.commits, events: r.events, before, after: r.control, at: now });
+  m.control = r.control;
+  for (const s of [0, 1]) m.used[s].push(m.commits[s].cardId);
+  m.commits = [null, null];
+  if (m.exchange >= m.total) finalize(m, cardFn(room), room.picks, names(room));
+  else m.exchange++;
+}
+
+export function rematch(room, { token }) {
+  if (seatOf(room, token) === null) err(403, 'not_seated', 'Only seated players can start a rematch.');
+  if (!room.match?.over) err(409, 'not_over', 'Finish this match first.');
+  room.match = newMatch(room.match.no + 1, [lineup(room, 0), lineup(room, 1)]);
   room.version++;
 }
 
-const card = (room, id) => room.pool.cards.find((c) => c.id === id);
-const nameOf = (room, side) => room.seats[side].name;
-
-export function power(c, loc, stance, vsStance) {
-  let p = c.hype; const notes = [];
-  if (c.ability.kind === 'turf' && c.ability.loc === loc) { p += c.ability.bonus; notes.push(`${c.ability.name} +${c.ability.bonus}`); }
-  if (c.ability.kind === 'stance' && c.ability.stance === stance) { p += c.ability.bonus; notes.push(`${c.ability.name} +${c.ability.bonus}`); }
-  const s = STANCES.find((x) => x.id === stance);
-  if (vsStance && s.beats === vsStance) { p += 3; notes.push(`${s.name} beats ${STANCES.find((x) => x.id === vsStance).name} +3`); }
-  return { p, notes };
-}
-
-/**
- * Preview resolution for one exchange. Produces a per-location outcome only.
- * Match scoring, full balance, and tie handling are deliberately left open.
- */
-export function resolve(room) {
-  const a = room.arena;
-  const out = [];
-  for (const L of LOCATIONS) {
-    const commits = [0, 1].filter((s) => a.commits[s].loc === L.id).map((s) => ({ side: s, ...a.commits[s], card: card(room, a.commits[s].cardId) }));
-    const threats = a.threats.filter((t) => t.loc === L.id).map((t) => ({ ...t, card: card(room, t.cardId) }));
-    const r = { loc: L.id, name: L.name, kind: 'quiet', winner: null, text: 'Nobody showed up.', tags: [] };
-    if (commits.length === 2) {
-      const [x, y] = commits;
-      const px = power(x.card, L.id, x.stance, y.stance), py = power(y.card, L.id, y.stance, x.stance);
-      r.kind = 'duel'; r.power = { [x.side]: px, [y.side]: py };
-      if (px.p === py.p) { r.winner = null; r.text = `${x.card.ticker} and ${y.card.ticker} stall at ${px.p}–${py.p}. Contested (tie handling open).`; }
-      else { const w = px.p > py.p ? x : y, l = w === x ? y : x; r.winner = w.side;
-        r.text = `${w.card.ticker} beats ${l.card.ticker} ${Math.max(px.p, py.p)}–${Math.min(px.p, py.p)} and takes ${L.name}.`; }
-      if (commits.some((c) => c.card.ability.kind === 'unbothered')) r.tags.push('chill-covered');
-    } else if (commits.length === 1) {
-      const [x] = commits; const enemyThreat = threats.find((t) => t.side !== x.side);
-      if (enemyThreat) {
-        r.kind = 'held'; r.winner = x.side; r.tags.push('threat-answered');
-        r.text = `${nameOf(room, x.side)} stays home: ${x.card.ticker} answers ${enemyThreat.card.ticker}'s threat and holds ${L.name}.`;
-      } else if (x.card.ability.kind === 'unbothered' && x.card.ability.loc === L.id) {
-        r.kind = 'take'; r.winner = x.side; r.tags.push('chill-payoff');
-        r.text = `Nobody covered ${L.name}. ${x.card.ticker} is ${x.card.ability.name} and takes ${L.name} outright.`;
-      } else {
-        r.kind = 'momentum'; r.winner = x.side;
-        r.text = `${x.card.ticker} walks into an empty ${L.name} and builds momentum there.`;
-      }
-    }
-    for (const t of threats) {
-      if (commits.some((c) => c.side !== t.side)) continue;          // answered
-      if (commits.length) continue;                                  // own card is here too; threat stands behind it
-      r.kind = 'threat-take'; r.winner = t.side; r.tags.push('threat-unanswered');
-      r.text = `${L.name} was left unguarded. ${t.card.ticker} lands ${t.card.ability.name} and takes ${L.name}.`;
-    }
-    out.push(r);
-  }
-  const chill = out.find((r) => r.tags.includes('chill-payoff'));
-  let headline = 'Exchange revealed.';
-  if (chill) {
-    const p = room.picks.find((x) => x.cardId === 'chillguy');
-    headline = `The late pick pays off: CHILLGUY (pick #${p.n}) takes The Trenches while the defense stayed home.`;
-  } else if (out.some((r) => r.tags.includes('chill-covered'))) headline = 'The read was right: The Trenches were covered, so CHILLGUY lost its opening.';
-  return { locations: out, headline, note: 'Preview exchange only. Match scoring, balance and ties are still open.' };
+/** The settled room phase. Clients render from this, never from stale animation state. */
+export function phase(room) {
+  if (room.status !== 'complete') return room.status;
+  return room.match?.over ? 'final' : 'match';
 }
 
 // ---------------- per-viewer projection ----------------
 export function view(room, token, now) {
   const side = seatOf(room, token);
-  const a = room.arena;
-  let arena = null;
-  if (a) {
-    arena = {
-      exchange: a.exchange, threats: a.threats, result: a.result, revealedAt: a.revealedAt,
-      // The opponent's commitment stays hidden until both sides lock.
-      commits: a.commits.map((c, s) => (c && (a.result || s === side) ? c : c ? { locked: true } : null)),
-      historyCount: a.history.length,
-    };
-  }
+  const m = room.match;
+  const match = m && {
+    no: m.no, exchange: m.exchange, total: m.total, control: m.control, used: m.used, threat: m.threat,
+    over: m.over, winner: m.winner, recap: m.recap, log: m.log,
+    // The opponent's commitment stays hidden until both lock (then it moves into the log).
+    commits: m.commits.map((c, s) => (c && s === side ? c : c ? { locked: true } : null)),
+  };
   return {
-    id: room.id, status: room.status, version: room.version, side, serverNow: now,
+    id: room.id, status: room.status, phase: phase(room), version: room.version, side, serverNow: now,
     seats: room.seats.map((s) => (s ? { name: s.name } : null)),
     invite: side === 0 ? room.invite : undefined,
     pool: room.pool, picks: room.picks, onClock: onClock(room),
     startsAt: room.startsAt, deadline: room.deadline, lastPickAt: room.lastPickAt,
-    preview: PREVIEW,
+    preview: PREVIEW, entered: room.entered,
     lineups: room.pool ? [lineup(room, 0), lineup(room, 1)] : null,
-    arena, locations: LOCATIONS, stances: STANCES,
+    match, locations: LOCATIONS, stances: STANCES,
   };
 }
