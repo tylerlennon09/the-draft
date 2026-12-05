@@ -2,6 +2,47 @@
 
 > **Names rule (all agents, all files):** never use the owners' real names in code, docs, tests, commit messages, screenshots, or clips. Use **Socio** (the host seat) and **Cupsey** (the invited player), or **Bot 1 / Bot 2** for generic test players. This repo is public.
 
+## 2026-12-05 — Claude: Attention Wars tuning (branch `claude/attention-wars-tuning`, PR to main, not merged)
+
+Main contains a revert of the playtest pass (662b376). This branch restores it (2d74763) and adds the tuning below. Hold the merge and the deploy until Socio reviews.
+
+**Problems fixed**
+- CHILLGUY earned a special reveal for claiming an empty Trenches, which any card would have claimed. That reveal is gone.
+- Spreading out was always the safe line: a lone walk-in flipped the opponent's location for free, so nobody had a reason to clash.
+
+**Rule changes (`RULES` in `src/match.js`; `LEGACY_RULES` keeps the old behavior for comparison)**
+- **Breach (held-territory defense):** a lone card at a location the opponent holds only breaks the hold, and the location goes open. Taking it needs a won clash or a later walk-in.
+- **CHILLGUY · Unbothered:** +4 Hype in a clash at The Trenches while the opponent holds it. The reveal only calls it out (tag `specialist-payoff`) when the edge decided the clash.
+  - Counterplay: don't hold The Trenches, or beat its stance. Momentum beats its usual Counter, and COPE with Momentum stalls it 8–8.
+
+**Simulator.** Run `node scripts/sim.js 4000`: random snake drafts played by scripted bots.
+- spread: avoids the opponent.
+- force: goes where the spreader will go.
+- adaptive: forces only when trailing.
+
+The first three columns are from the spread mirror.
+
+| Rule set | Clashes/match | Draws | Late swings | Force wins vs spread | Adaptive vs spread (win/loss) |
+|---|---|---|---|---|---|
+| Legacy: walk-ins flip | 1.20 | 0% | 0% | 4% | 44% / 56% |
+| **A: walk-in breaks a hold (shipped)** | **2.24** | 12% | **10%** | **10%** | 33% / 61% |
+| B: walk-in can't touch a hold | 1.21 | 0% | 0% | 20% | 48% / 52% |
+| C: walk-ins flip, holder +2 at home | 1.19 | 0% | 0% | 5% | 42% / 58% |
+
+- A is the only variant that roughly doubles clashes and creates late swings in the spread mirror. B helps forcing more, but it freezes the board, with no late swings and no draws.
+- Spreading is still safer than pure forcing under A. Forcing is now a real option when the forcer holds CHILLGUY: its edge fired 86 times in 4000 force-vs-spread matches.
+- Open: in the A spread mirror, Bot 2 wins 50% vs Bot 1 39%. The second seat in the snake draft may be stronger now. Watch it in human playtests.
+
+**Played in the browser (Socio's client at 360×740, Cupsey's at 1280)**
+- **Match A, both spread:** Socio drafted REMIX, LZPUP, LOAF, COPE, TURBO; Cupsey drafted GFROG, WAGMI, GMGM, PEBL, BZZ. Four breaches, and it ended in a 1–1 draw. Spreading is no longer a free win.
+- **Match B, trailing player forces clashes:** Socio drafted GFROG, LZPUP, GMGM, PEBL, CHILLGUY; Cupsey drafted REMIX, WAGMI, LOAF, COPE, HOG.
+  - Cupsey led 2–1 going into exchange 5.
+  - Socio sent CHILLGUY (pick #9) into Cupsey's Trenches with Counter: 4 + 4 Unbothered + 3 = 11 vs WAGMI's 8. An ordinary Hype-4 card loses that clash 7–8.
+  - Socio won 2–1, a late swing.
+- No page errors and no horizontal overflow at 360px.
+- QA: `docs/qa/clip-360-draft-to-result.webm` (108 s, real speed, Socio's 360px client, from room creation to the final screen), plus `B-ex5-math-360.png`, `B-final-360.png` and `A-final-360.png`.
+- `npm test`: 11 passing. New tests: the breach rule, CHILLGUY's late swing, and CHILLGUY's counterplay with no tag on an empty claim.
+
 ## 2026-12-05 — Claude: Attention Wars playtest pass (branch `codex/attention-wars-preview`, not on main)
 
 Implements docs/ATTENTION_WARS_HANDOFF.md. Not deployed: main auto-deploys to Render, so this waits for Socio's approval.
@@ -39,10 +80,10 @@ Implements docs/ATTENTION_WARS_HANDOFF.md. Not deployed: main auto-deploys to Re
 - Rematch reset to exchange 1 with all cards.
 - `npm test`: 10 passing (phase transitions, card reuse, hidden commits, persistent control and ties, late win, draw).
 
-QA: `docs/qa/` (screenshots + `clip-pick-to-final.webm`, 39 s). In the clip, exchanges 1–4 are fast-forwarded (their animations flushed); the late pick on stage, the starting fives, and the final exchange play at real speed.
+QA (old clip removed; see the tuning pass above): the earlier clip was `clip-pick-to-final.webm`, 39 s. In the clip, exchanges 1–4 are fast-forwarded (their animations flushed); the late pick on stage, the starting fives, and the final exchange play at real speed.
 
 **Open / next**
-- Playtest note: players often split up, so many exchanges are uncontested claims, and clashes are rarer than expected. Consider tuning (e.g. a claim on a held location needs to beat a defender bonus, or two commits per exchange later in the match).
+- Addressed by the tuning pass above. Playtest note: players often split up, so many exchanges are uncontested claims, and clashes are rarer than expected. Consider tuning (e.g. a claim on a held location needs to beat a defender bonus, or two commits per exchange later in the match).
 - The verified Pump.fun launch batch with real thumbnails was not attempted. No data source was available offline, so the pool is still the labeled sample.
 - Phone dock plus district fit at 390×844; smaller phones were not checked.
 - Commit 01d971d (Codex) carries a personal email as its author on a public repo. Future commits should use the GitHub no-reply address.

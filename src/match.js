@@ -4,11 +4,23 @@ import { LOCATIONS, STANCES } from './pool.js';
 
 export const MATCH = Object.freeze({ exchanges: 5, stanceEdge: 3, threatExchange: 1 });
 
+/**
+ * Rule switches, so the simulator can compare variants.
+ * - breach: a lone card at a location the opponent holds only breaks the hold (it goes open); taking it needs a won clash or a later walk-in.
+ * - unbothered: 'held'  = CHILLGUY gets its bonus in a clash at The Trenches while the opponent holds it.
+ *               'empty' = legacy preview: CHILLGUY was only flavored for claiming an empty Trenches (no real edge).
+ */
+export const RULES = Object.freeze({ breach: 'open', homeBonus: 0, unbothered: 'held' });
+export const LEGACY_RULES = Object.freeze({ breach: false, homeBonus: 0, unbothered: 'empty' });
+
 /** Strength of one committed card at a location, with a readable breakdown. */
-export function power(c, loc, stance, vsStance) {
+export function power(c, loc, stance, vsStance, ctx = {}) {
+  const rules = ctx.rules ?? RULES;
   const parts = [{ label: `${c.ticker} Hype`, v: c.hype }];
   if (c.ability.kind === 'turf' && c.ability.loc === loc) parts.push({ label: c.ability.name, v: c.ability.bonus, ability: true });
   if (c.ability.kind === 'stance' && c.ability.stance === stance) parts.push({ label: c.ability.name, v: c.ability.bonus, ability: true });
+  if (c.ability.kind === 'unbothered' && rules.unbothered === 'held' && c.ability.loc === loc && ctx.oppHolds) parts.push({ label: `${c.ability.name} (they hold it)`, v: c.ability.bonus, ability: true, edge: true });
+  if (rules.homeBonus && ctx.home) parts.push({ label: 'Home ground', v: rules.homeBonus, ability: true });
   const s = STANCES.find((x) => x.id === stance);
   if (vsStance && s.beats === vsStance) parts.push({ label: `${s.name} beats ${STANCES.find((x) => x.id === vsStance).name}`, v: MATCH.stanceEdge, stance: true });
   return { p: parts.reduce((n, x) => n + x.v, 0), parts };
@@ -26,10 +38,10 @@ export const holds = (control, side) => Object.values(control).filter((v) => v =
 /**
  * Resolve one simultaneous exchange. Pure: returns per-location events and the new control map.
  * - Both sides at a location: higher power wins it (flip if needed); a tie leaves prior control intact.
- * - One side alone: it claims the location.
+ * - One side alone: claims an open location or keeps its own. At an opponent-held location it only breaks the hold (breach rule).
  * - Nobody there: control stays, except an unanswered opening threat claims its location for its owner.
  */
-export function resolveExchange({ card, control, threat, exchange, commits, names }) {
+export function resolveExchange({ card, control, threat, exchange, commits, names, rules = RULES }) {
   const next = { ...control };
   const events = [];
   for (const L of LOCATIONS) {
@@ -39,7 +51,8 @@ export function resolveExchange({ card, control, threat, exchange, commits, name
     const ev = { loc: L.id, name: L.name, from, to: from, kind: 'quiet', winner: null, arrivals: here.map((h) => ({ side: h.side, cardId: h.cardId, stance: h.stance })), tags: [], text: '', math: null };
     if (here.length === 2) {
       const [a, b] = here;
-      const pa = power(a.card, L.id, a.stance, b.stance), pb = power(b.card, L.id, b.stance, a.stance);
+      const pa = power(a.card, L.id, a.stance, b.stance, { oppHolds: from === b.side, home: from === a.side, rules });
+      const pb = power(b.card, L.id, b.stance, a.stance, { oppHolds: from === a.side, home: from === b.side, rules });
       ev.math = { [a.side]: pa, [b.side]: pb };
       if (pa.p === pb.p) {
         ev.kind = 'stall';
@@ -48,14 +61,27 @@ export function resolveExchange({ card, control, threat, exchange, commits, name
         const w = pa.p > pb.p ? a : b, l = w === a ? b : a, wp = Math.max(pa.p, pb.p), lp = Math.min(pa.p, pb.p);
         ev.kind = 'clash'; ev.winner = w.side; ev.to = w.side;
         ev.text = `${w.card.ticker} beats ${l.card.ticker} ${wp}–${lp}${from === w.side ? ` and ${names[w.side]} holds ${L.name}` : from === null ? ` and ${names[w.side]} takes ${L.name}` : ` and flips ${L.name} to ${names[w.side]}`}.`;
+        const edge = (w === a ? pa : pb).parts.find((p) => p.edge);
+        if (edge && wp - edge.v <= lp) {
+          ev.tags.push('specialist-payoff');
+          ev.text = `${w.card.ticker} is ${w.card.ability.name} in ${names[l.side]}'s ${L.name}: ${wp}–${lp}, flipping it to ${names[w.side]}. Without the edge it was ${wp - edge.v}–${lp}, ${wp - edge.v < lp ? 'a loss' : 'a stall'}.`;
+        }
         if (l.card.ability.kind === 'unbothered') ev.tags.push('specialist-covered');
       }
     } else if (here.length === 1) {
       const [a] = here;
-      ev.kind = 'claim'; ev.winner = a.side; ev.to = a.side;
-      if (t && t.side !== a.side) { ev.tags.push('threat-answered'); ev.text = `${names[a.side]} answers ${t.card.ticker}'s threat: ${a.card.ticker} walks into ${L.name} unopposed and ${from === a.side ? 'holds' : 'claims'} it.`; }
-      else if (a.card.ability.kind === 'unbothered' && a.card.ability.loc === L.id) { ev.tags.push('specialist-payoff'); ev.text = `Nobody covered ${L.name}. ${a.card.ticker} is ${a.card.ability.name} and ${from === a.side ? 'holds' : from === null ? 'takes' : 'flips'} it for ${names[a.side]}.`; }
-      else ev.text = `${a.card.ticker} meets no one at ${L.name}, so ${names[a.side]} ${from === a.side ? 'keeps' : from === null ? 'claims' : 'flips'} it.`;
+      if (rules.breach === 'hold' && from === 1 - a.side) {
+        ev.kind = 'repelled'; ev.tags.push('repelled');
+        ev.text = `${a.card.ticker} walks into ${names[from]}'s ${L.name} but nobody is there to beat. ${names[from]} keeps it.`;
+      } else if (rules.breach === 'open' && from === 1 - a.side) {
+        ev.kind = 'breach'; ev.to = null; ev.tags.push('breach');
+        ev.text = `${a.card.ticker} walks into ${names[from]}'s ${L.name} unopposed and breaks the hold. It is open again.`;
+      } else {
+        ev.kind = 'claim'; ev.winner = a.side; ev.to = a.side;
+        if (t && t.side !== a.side) { ev.tags.push('threat-answered'); ev.text = `${names[a.side]} answers ${t.card.ticker}'s threat: ${a.card.ticker} walks into ${L.name} unopposed and ${from === a.side ? 'holds' : 'claims'} it.`; }
+        else if (rules.unbothered === 'empty' && a.card.ability.kind === 'unbothered' && a.card.ability.loc === L.id) { ev.tags.push('specialist-payoff'); ev.text = `Nobody covered ${L.name}. ${a.card.ticker} is ${a.card.ability.name} and ${from === a.side ? 'holds' : from === null ? 'takes' : 'flips'} it for ${names[a.side]}.`; }
+        else ev.text = `${a.card.ticker} meets no one at ${L.name}, so ${names[a.side]} ${from === a.side ? 'keeps' : from === null ? 'claims' : 'flips'} it.`;
+      }
     } else if (t) {
       ev.kind = 'threat'; ev.winner = t.side; ev.to = t.side; ev.tags.push('threat-unanswered');
       ev.text = `${L.name} was left unguarded, so ${t.card.ticker}'s ${t.card.ability.name} claims it for ${names[t.side]}.`;

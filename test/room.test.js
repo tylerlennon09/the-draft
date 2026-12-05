@@ -98,34 +98,54 @@ test('commitments stay hidden until both lock', () => {
   assert.equal(JSON.stringify(view(s.room, s.B, s.t)).includes('"trenches","stance"'), false);
 });
 
-test('control persists: claims, flips, and a tied clash keeps the holder', () => {
+test('control persists: claims, breaches, and a tied clash keeps the holder', () => {
   const s = drafted();
   play(s, [[['chillguy', 'trenches', 'momentum'], ['wagmiwhale', 'feed', 'defend']]]);
   assert.deepEqual(ctl(s.room), { feed: 1, trenches: 0, groupchat: null });
   play(s, [[['laserpup', 'groupchat', 'momentum'], ['gmrooster', 'trenches', 'defend']]]);
-  assert.deepEqual(ctl(s.room), { feed: 1, trenches: 1, groupchat: 0 });
+  assert.deepEqual(ctl(s.room), { feed: 1, trenches: null, groupchat: 0 }, 'a lone walk-in only breaks the hold');
+  assert.equal(s.room.match.log[1].events.find((e) => e.loc === 'trenches').kind, 'breach');
   play(s, [[['pebble', 'feed', 'defend'], ['gigafrog', 'feed', 'defend']]]); // 7-7
   const ev = s.room.match.log[2].events.find((e) => e.loc === 'feed');
   assert.equal(ev.kind, 'stall'); assert.equal(ctl(s.room).feed, 1);
   assert.equal(s.room.match.exchange, 4);
 });
 
-test('late swing: trailing player wins on the final exchange, recap names the card and a credible alternative', () => {
+test('late swing: CHILLGUY wins a held Trenches an ordinary card would have lost', () => {
   const s = drafted();
   play(s, [
-    [['chillguy', 'trenches', 'momentum'], ['wagmiwhale', 'feed', 'defend']],
-    [['laserpup', 'feed', 'momentum'], ['hodlhog', 'groupchat', 'defend']],
-    [['moonloaf', 'trenches', 'momentum'], ['gigafrog', 'trenches', 'momentum']],
-    [['pebble', 'groupchat', 'defend'], ['gmrooster', 'feed', 'counter']],
-    [['remix', 'trenches', 'momentum'], ['copecat', 'feed', 'counter']],
+    [['laserpup', 'groupchat', 'momentum'], ['wagmiwhale', 'trenches', 'defend']], // threat takes The Feed for Socio
+    [['pebble', 'trenches', 'defend'], ['gigafrog', 'groupchat', 'momentum']], // two breaches: both go open
+    [['moonloaf', 'groupchat', 'momentum'], ['gmrooster', 'groupchat', 'defend']], // GMGM 10 beats LOAF 6
+    [['remix', 'feed', 'defend'], ['hodlhog', 'trenches', 'defend']], // Cupsey leads 2-1 holding The Trenches
+    [['chillguy', 'trenches', 'counter'], ['copecat', 'trenches', 'counter']], // CHILLGUY 4+4 = 8 vs COPE 7
   ]);
   const m = s.room.match;
+  assert.deepEqual(m.recap.before, [1, 2]);
+  const ev = m.log[4].events.find((e) => e.loc === 'trenches');
+  assert.equal(ev.kind, 'clash'); assert.equal(ev.winner, 0);
+  assert.ok(ev.tags.includes('specialist-payoff'));
+  assert.equal(ev.math[0].p, 8); assert.equal(ev.math[1].p, 7);
   assert.equal(m.winner, 0);
   assert.deepEqual(m.recap.score, [2, 1]);
   assert.equal(m.recap.swing, true);
-  assert.equal(m.recap.decisive.ticker, 'REMIX');
+  assert.equal(m.recap.decisive.ticker, 'CHILLGUY');
   assert.equal(m.recap.decisive.exchange, 5);
-  assert.ok(m.recap.alts.some((a) => a.loc === 'The Group Chat' && a.ticker === 'COPE'));
+  assert.ok(m.recap.alts.length > 0, 'the recap offers Cupsey a credible alternative');
+});
+
+test('CHILLGUY edge is counterable and never fires on an empty claim', () => {
+  const s = drafted();
+  play(s, [[['chillguy', 'trenches', 'momentum'], ['wagmiwhale', 'feed', 'defend']]]);
+  const ev = s.room.match.log[0].events.find((e) => e.loc === 'trenches');
+  assert.equal(ev.kind, 'claim'); assert.deepEqual(ev.tags, []);
+  const t = drafted();
+  play(t, [
+    [['laserpup', 'groupchat', 'momentum'], ['wagmiwhale', 'trenches', 'defend']],
+    [['chillguy', 'trenches', 'counter'], ['copecat', 'trenches', 'momentum']], // Momentum beats Counter: 5+3 = 8 vs 4+4 = 8 stall, Cupsey keeps it
+  ]);
+  const e2 = t.room.match.log[1].events.find((e) => e.loc === 'trenches');
+  assert.equal(e2.kind, 'stall'); assert.equal(ctl(t.room).trenches, 1);
 });
 
 test('equal locations after five exchanges is an explicit draw', () => {

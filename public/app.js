@@ -57,7 +57,7 @@ function fit(c) {
   const a = c.ability;
   if (a.kind === 'turf') return `+${a.bonus} at ${locName(a.loc)}`;
   if (a.kind === 'stance') return `+${a.bonus} with ${stanceName(a.stance)}`;
-  if (a.kind === 'unbothered') return `Wins ${locName(a.loc)} if they leave it uncovered`;
+  if (a.kind === 'unbothered') return `+${a.bonus} in a clash at ${locName(a.loc)} while they hold it`;
   if (a.kind === 'opener-threat') return `Threatens ${locName(a.loc)} on exchange 1`;
   return `Hype ${c.hype}`;
 }
@@ -440,6 +440,8 @@ function stampText(ev, me) {
   const who = (side) => (side === me ? 'You' : esc(S.s.seats[side].name));
   if (ev.kind === 'quiet') return ev.to === null ? 'Still open' : `${who(ev.to)} keep${ev.to === me ? '' : 's'} it`;
   if (ev.kind === 'stall') return 'Stalled · no change';
+  if (ev.kind === 'breach') return 'Hold broken · open';
+  if (ev.tags.includes('specialist-payoff')) return `${who(ev.to)} flip${ev.to === me ? '' : 's'} it · edge`;
   const verb = ev.flipped ? (ev.from === null ? 'take' : 'flip') : 'hold';
   return `${who(ev.to)} ${verb}${ev.to === me ? '' : 's'} it`;
 }
@@ -452,10 +454,10 @@ function renderSummary(entry, a) {
   const lines = entry.events.filter((e) => e.kind !== 'quiet' || e.flipped).map((e) => `<li class="${e.to !== null ? 'w' + e.to : ''}">${esc(e.text)}</li>`).join('') || '<li>Nothing changed hands.</li>';
   const hold = (side) => Object.values(entry.after).filter((v) => v === side).length;
   const math = entry.events.filter((e) => e.math).map((e) => `<div class="mrow"><b>${e.name}</b>${[0, 1].map((sd) => `<span class="p${sd}">${esc(cardOf(entry.commits[sd].cardId).ticker)} ${e.math[sd].p} = ${e.math[sd].parts.map((p) => `${esc(p.label)} ${p.v}`).join(' + ')}</span>`).join('')}</div>`).join('');
-  const claims = entry.events.filter((e) => !e.math && e.arrivals.length).map((e) => `<div class="mrow"><b>${e.name}</b><span>Uncontested: no clash, ${esc(cardOf(e.arrivals[0].cardId).ticker)} claims it.</span></div>`).join('');
+  const claims = entry.events.filter((e) => !e.math && e.arrivals.length).map((e) => `<div class="mrow"><b>${e.name}</b><span>Uncontested: no clash, ${esc(cardOf(e.arrivals[0].cardId).ticker)} ${e.kind === 'breach' ? 'breaks the hold and it goes open' : 'claims it'}.</span></div>`).join('');
   el.innerHTML = `<p class="kicker">Exchange ${entry.exchange} result</p><ul class="sum">${lines}</ul>
     <p class="standing">You hold <b>${hold(me)}</b> · ${esc(s.seats[1 - me].name)} holds <b>${hold(1 - me)}</b>${s.match.over ? '' : ` · ${s.match.total - entry.exchange} exchange${s.match.total - entry.exchange === 1 ? '' : 's'} left`}</p>
-    <details class="math"><summary>Show the math</summary>${math}${claims}<p class="muted">Power = Hype + ability bonus + 3 if your stance beats theirs (Momentum › Counter › Defend › Momentum). Ties keep the current holder.</p></details>`;
+    <details class="math"><summary>Show the math</summary>${math}${claims}<p class="muted">Power = Hype + ability bonus + 3 if your stance beats theirs (Momentum › Counter › Defend › Momentum). Ties keep the current holder. Walking into a location they hold, unopposed, only breaks the hold: it goes open.</p></details>`;
 }
 function renderDock(canPick) {
   const s = S.s, m = s.match, me = s.side, opp = 1 - me;
@@ -477,7 +479,8 @@ function renderDock(canPick) {
     if (c.ability.kind === 'turf' && c.ability.loc === S.sel.loc) { p += c.ability.bonus; bits.push(`${c.ability.name} +${c.ability.bonus}`); }
     if (c.ability.kind === 'stance' && c.ability.stance === S.sel.stance) { p += c.ability.bonus; bits.push(`${c.ability.name} +${c.ability.bonus}`); }
     const hold = m.control[S.sel.loc];
-    projection = `<p class="proj">Power at ${locName(S.sel.loc)}: <b>${p}</b> (${bits.join(' + ')})${S.sel.stance ? ', +3 if your stance beats theirs' : ''}. ${hold === null ? 'It is open: walk in alone and you claim it.' : hold === me ? 'You hold it: they need to beat you here to flip it.' : `${esc(s.seats[hold].name)} holds it: get there alone or win the clash to flip it.`}</p>`;
+    if (c.ability.kind === 'unbothered' && c.ability.loc === S.sel.loc && hold === opp) { p += c.ability.bonus; bits.push(`${c.ability.name} +${c.ability.bonus} if they contest`); }
+    projection = `<p class="proj">Power at ${locName(S.sel.loc)}: <b>${p}</b> (${bits.join(' + ')})${S.sel.stance ? ', +3 if your stance beats theirs' : ''}. ${hold === null ? 'It is open: walk in alone and you claim it.' : hold === me ? 'You hold it: they need to beat you here to flip it.' : `${esc(s.seats[hold].name)} holds it: alone you only break the hold (it goes open); win a clash here to flip it.`}</p>`;
   }
   const used = new Set(m.used[me]);
   const usedEx = (id) => m.log.findIndex((e) => e.commits[me].cardId === id) + 1;
