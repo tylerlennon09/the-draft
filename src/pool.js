@@ -24,9 +24,9 @@ const C = (o) => Object.freeze(o);
 export const BASE_POOL = [
   C({ id: 'chillguy', name: 'Chill Guy', ticker: 'CHILLGUY', source: 'brief-sample', role: 'Specialist', hype: 4, rank: 13,
     glyph: '😌', colors: ['#7ad0ff', '#2b5cff'], homeTurf: 'trenches',
-    ability: { kind: 'unbothered', loc: 'trenches', name: 'Unbothered',
-      text: 'If no opposing card is at The Trenches on reveal, CHILLGUY takes The Trenches outright.' },
-    lore: 'Hands in pockets while the chart does whatever. The late pick nobody covers.',
+    ability: { kind: 'unbothered', loc: 'trenches', bonus: 4, name: 'Unbothered',
+      text: '+4 Hype in a clash at The Trenches while your opponent holds it. Counter it by not holding The Trenches, or by out-reading its stance.' },
+    lore: 'Hands in pockets while the chart does whatever. Shows up in the trench they think they own.',
     stats: { cap: '$41K', holders: 612, age: '9h', change: '+38%' } }),
   C({ id: 'remix', name: 'Remix', ticker: 'REMIX', source: 'brief-sample', role: 'Threat', hype: 6, rank: 2,
     glyph: '🎛️', colors: ['#ff5fd2', '#7b2bff'], homeTurf: 'feed',

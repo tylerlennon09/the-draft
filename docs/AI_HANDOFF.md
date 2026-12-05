@@ -1,12 +1,100 @@
 # The Draft — AI Handoff
 
+> **Names rule (all agents, all files):** never use the owners' real names in code, docs, tests, commit messages, screenshots, or clips. Use **Socio** (the host seat) and **Cupsey** (the invited player), or **Bot 1 / Bot 2** for generic test players. This repo is public.
+
+## 2026-12-05 — Claude: Attention Wars tuning (branch `claude/attention-wars-tuning`, PR to main, not merged)
+
+Main contains a revert of the playtest pass (662b376). This branch restores it (2d74763) and adds the tuning below. Hold the merge and the deploy until Socio reviews.
+
+**Problems fixed**
+- CHILLGUY earned a special reveal for claiming an empty Trenches, which any card would have claimed. That reveal is gone.
+- Spreading out was always the safe line: a lone walk-in flipped the opponent's location for free, so nobody had a reason to clash.
+
+**Rule changes (`RULES` in `src/match.js`; `LEGACY_RULES` keeps the old behavior for comparison)**
+- **Breach (held-territory defense):** a lone card at a location the opponent holds only breaks the hold, and the location goes open. Taking it needs a won clash or a later walk-in.
+- **CHILLGUY · Unbothered:** +4 Hype in a clash at The Trenches while the opponent holds it. The reveal only calls it out (tag `specialist-payoff`) when the edge decided the clash.
+  - Counterplay: don't hold The Trenches, or beat its stance. Momentum beats its usual Counter, and COPE with Momentum stalls it 8–8.
+
+**Simulator.** Run `node scripts/sim.js 4000`: random snake drafts played by scripted bots.
+- spread: avoids the opponent.
+- force: goes where the spreader will go.
+- adaptive: forces only when trailing.
+
+The first three columns are from the spread mirror.
+
+| Rule set | Clashes/match | Draws | Late swings | Force wins vs spread | Adaptive vs spread (win/loss) |
+|---|---|---|---|---|---|
+| Legacy: walk-ins flip | 1.20 | 0% | 0% | 4% | 44% / 56% |
+| **A: walk-in breaks a hold (shipped)** | **2.24** | 12% | **10%** | **10%** | 33% / 61% |
+| B: walk-in can't touch a hold | 1.21 | 0% | 0% | 20% | 48% / 52% |
+| C: walk-ins flip, holder +2 at home | 1.19 | 0% | 0% | 5% | 42% / 58% |
+
+- A is the only variant that roughly doubles clashes and creates late swings in the spread mirror. B helps forcing more, but it freezes the board, with no late swings and no draws.
+- Spreading is still safer than pure forcing under A. Forcing is now a real option when the forcer holds CHILLGUY: its edge fired 86 times in 4000 force-vs-spread matches.
+- Open: in the A spread mirror, Bot 2 wins 50% vs Bot 1 39%. The second seat in the snake draft may be stronger now. Watch it in human playtests.
+
+**Played in the browser (Socio's client at 360×740, Cupsey's at 1280)**
+- **Match A, both spread:** Socio drafted REMIX, LZPUP, LOAF, COPE, TURBO; Cupsey drafted GFROG, WAGMI, GMGM, PEBL, BZZ. Four breaches, and it ended in a 1–1 draw. Spreading is no longer a free win.
+- **Match B, trailing player forces clashes:** Socio drafted GFROG, LZPUP, GMGM, PEBL, CHILLGUY; Cupsey drafted REMIX, WAGMI, LOAF, COPE, HOG.
+  - Cupsey led 2–1 going into exchange 5.
+  - Socio sent CHILLGUY (pick #9) into Cupsey's Trenches with Counter: 4 + 4 Unbothered + 3 = 11 vs WAGMI's 8. An ordinary Hype-4 card loses that clash 7–8.
+  - Socio won 2–1, a late swing.
+- No page errors and no horizontal overflow at 360px.
+- QA: `docs/qa/clip-360-draft-to-result.webm` (108 s, real speed, Socio's 360px client, from room creation to the final screen), plus `B-ex5-math-360.png`, `B-final-360.png` and `A-final-360.png`.
+- `npm test`: 11 passing. New tests: the breach rule, CHILLGUY's late swing, and CHILLGUY's counterplay with no tag on an empty claim.
+
+## 2026-12-05 — Claude: Attention Wars playtest pass (branch `codex/attention-wars-preview`, not on main)
+
+Implements docs/ATTENTION_WARS_HANDOFF.md. Not deployed: main auto-deploys to Render, so this waits for Socio's approval.
+
+**Match (preview baseline, tune freely; see `src/match.js`)**
+- 5 exchanges; each side secretly commits one unused card per exchange (each drafted card plays exactly once).
+- Control persists. One side alone at a location claims it (or flips it). A clash goes to higher power and flips if needed; a tie keeps the current holder. Stances and ability math are unchanged (Hype + ability + 3 for the winning stance).
+- Remix's Feed threat is a public telegraph for exchange 1 only: an unguarded Feed goes to its owner, and the Remix card stays playable.
+- After 5 exchanges, most locations held wins; equal is an explicit draw.
+- Final screen: score, late-swing note, the card that made the difference (with pick #), who secured each location, credible alternatives ("could have had a 2–1 win by sending COPE to The Group Chat"), exchange-by-exchange recap, and a same-lineup rematch.
+
+**Turn UX**
+- Header shows the objective, live holds for both sides, and exchanges left.
+- Each location wears an ownership tag ("YOU HOLD" / "CUPSEY HOLDS" / "OPEN") plus owner-colored lighting, so it reads on mute and with reduced motion.
+- The dock walks card → location → stance, shows the current pick, a one-line fit for every card, projected power at the target, and what holding/claiming means there. On phone the dock is sticky.
+- Reveal: countdown, then per location in order — cards arrive, stance/ability bonuses fire, the ownership stamp lands. A plain-language summary follows, with "Show the math" on demand. The district scrolls into view when a reveal starts.
+
+**District:** one composed scene in perspective. The Feed is a wall of social posts, The Trenches a launch floor with pads and launch tape, The Group Chat a stack of incoming messages.
+
+**Draft:** board tiles now show role, Hype, and the ability with its fit. The pool is labeled once as a sample. When the stage is scrolled off-screen (phone), the pick reveal floats under the HUD.
+
+**Stuck-reveal fix (cause not proven):** the likely cause is background-tab timer throttling stalling the reveal queue. The client now treats the server phase as authoritative:
+- Reveal sleeps end immediately in hidden tabs.
+- Consecutive picks play short catch-up reveals.
+- A 1 s watchdog forces the starting fives if a reveal runs over 6 s.
+- Arena entry is stored server-side (`POST /enter`), so a refresh lands in the current phase.
+
+**Verified locally (desktop 1280 + phone 390, fresh browser contexts, no reloads in the main runs):**
+- Rapid picks: both clients reached the starting fives.
+- Normal pacing, with a refresh mid-reveal: recovered at the right pick, with no stale reveal.
+- Final-pick clock expiry: auto-pick, then both clients reached the starting fives.
+- Refresh mid-match: both landed in the arena on the right exchange.
+- Late-swing match: Socio won 2–1 on exchange 5.
+- Close match: Cupsey won 2–1 when the auto-picked #10 flipped The Group Chat.
+- Rematch reset to exchange 1 with all cards.
+- `npm test`: 10 passing (phase transitions, card reuse, hidden commits, persistent control and ties, late win, draw).
+
+QA (old clip removed; see the tuning pass above): the earlier clip was `clip-pick-to-final.webm`, 39 s. In the clip, exchanges 1–4 are fast-forwarded (their animations flushed); the late pick on stage, the starting fives, and the final exchange play at real speed.
+
+**Open / next**
+- Addressed by the tuning pass above. Playtest note: players often split up, so many exchanges are uncontested claims, and clashes are rarer than expected. Consider tuning (e.g. a claim on a held location needs to beat a defender bonus, or two commits per exchange later in the match).
+- The verified Pump.fun launch batch with real thumbnails was not attempted. No data source was available offline, so the pool is still the labeled sample.
+- Phone dock plus district fit at 390×844; smaller phones were not checked.
+- Commit 01d971d (Codex) carries a personal email as its author on a public repo. Future commits should use the GitHub no-reply address.
+
 ## 2026-12-05 — Hosted on Render
 
 **Stable URL:** https://draft-night-n3zc.onrender.com (create a room there, send the invite link). Repo: https://github.com/tylerlennon09/the-draft (public). Render service `draft-night` (free plan, Blueprint from `render.yaml`, auto-deploys every push to `main`).
 
 - **Making changes:** edit, commit, `git push` to `main`; Render rebuilds in under a minute. Service settings live in `render.yaml` (Blueprint-synced).
 - Free plan sleeps after ~15 min idle (first load ~50 s) and restarts clear open rooms.
-- Hosted QA passed 2026-12-05 from fresh browser contexts (desktop host, phone invitee): invite join, third seat refused, out-of-turn 409, ten picks, identical lineups/editions in both views, hidden commitment, CHILLGUY payoff in both views. Screenshots: `docs/qa/*-hosted.png`. The reveal-to-CHILLGUY clip is still to capture.
+- Hosted QA passed 2026-12-05 from fresh browser contexts (desktop host, phone invitee): invite join, third seat refused, out-of-turn 409, ten picks, identical lineups/editions in both views, hidden commitment, CHILLGUY payoff in both views. The clip was captured later in the Attention Wars pass (see above).
 
 ## 2026-12-05 — Claude: first playable Draft Night preview (local)
 
@@ -55,7 +143,7 @@
 - Screenshots are in `docs/qa/`. **The reveal-to-CHILLGUY clip has not been captured yet.**
 
 ### Blockers / next
-1. **Hosting:** the server needs one long-lived Node process (SSE plus in-memory rooms, so not serverless). Render, Railway, or Fly with one instance would all work. None of them is set up on this PC, `gh` is not logged in, and no deploy CLI is installed. Tyler needs to choose a host and log in, or create the public GitHub repo, before there can be a stable URL for Izak.
+1. **Hosting:** the server needs one long-lived Node process (SSE plus in-memory rooms, so not serverless). Render, Railway, or Fly with one instance would all work. None of them is set up on this PC, `gh` is not logged in, and no deploy CLI is installed. Socio needs to choose a host and log in, or create the public GitHub repo, before there can be a stable URL for Cupsey.
 2. Source the real roster and abilities from Grok's report.
 3. Add a rejoin link so a player who closes the tab doesn't lose their seat.
 4. Capture the clip during hosted QA.
@@ -70,7 +158,7 @@
 2. Wire room creation and a private invite for a second player. Freeze a single pool and stat snapshot. Sync the shared board, active picker, clock, and confirmed picks. Reject a third seat, out-of-turn picks, and already-taken coins. Record any provisional pick order, clock expiry behavior, or other preview defaults in the next handoff.
 3. Polish the stage with vibrant lighting, original meme-coin visuals and copy, coin art, readable pick reveals, and the full starting-five reveal. Keep both controls and pick state clear while the camera moves.
 4. Open the Attention Wars screen with the exact drafted card identities and editions for both players. Show the three locations and exercise one secret commitment per side with a simultaneous reveal. Stage the CHILLGUY example with Remix threatening The Feed and CHILLGUY taking The Trenches when the defender stays at The Feed. Leave full match balance, scoring, and tie handling open.
-5. Once browser checks pass, the target is an invite-only preview hosted independently of Tyler's PC, with a stable URL Tyler can send to Izak. Make joining quick from a fresh browser session. Public matchmaking and the 24/7 feed are follow-up work.
+5. Once browser checks pass, the target is an invite-only preview hosted independently of Socio's PC, with a stable URL Socio can send to Cupsey. Make joining quick from a fresh browser session. Public matchmaking and the 24/7 feed are follow-up work.
 
 ### Source paths
 

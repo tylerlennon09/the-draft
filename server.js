@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, extname, dirname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRoom, joinRoom, pick, tick, commit, nextExchange, view, GameError, seatOf } from './src/room.js';
+import { createRoom, joinRoom, pick, tick, commit, rematch, enterArena, view, GameError, seatOf } from './src/room.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(ROOT, 'public');
@@ -18,7 +18,7 @@ const streams = new Map(); // roomId -> Set<{res, token}>
 // Light persistence so a restart mid-preview doesn't drop rooms.
 const STORE = join(DATA, 'rooms.json');
 if (existsSync(STORE)) {
-  try { for (const r of JSON.parse(readFileSync(STORE, 'utf8'))) if (r.expiresAt > now()) rooms.set(r.id, r); } catch {}
+  try { for (const r of JSON.parse(readFileSync(STORE, 'utf8'))) if (r.expiresAt > now() && r.entered) rooms.set(r.id, r); } catch {}
 }
 let saveTimer = null;
 const persist = () => { clearTimeout(saveTimer); saveTimer = setTimeout(async () => {
@@ -81,7 +81,8 @@ async function api(req, res, url) {
   }
   if (action === 'pick') { pick(room, { token: t, cardId: b.cardId, pickNo: b.pickNo, now: now() }); broadcast(room); return send(res, 200, view(room, t, now())); }
   if (action === 'commit') { commit(room, { token: t, cardId: b.cardId, loc: b.loc, stance: b.stance, now: now() }); broadcast(room); return send(res, 200, view(room, t, now())); }
-  if (action === 'next-exchange') { nextExchange(room, { token: t }); broadcast(room); return send(res, 200, view(room, t, now())); }
+  if (action === 'rematch') { rematch(room, { token: t }); broadcast(room); return send(res, 200, view(room, t, now())); }
+  if (action === 'enter') { enterArena(room, { token: t }); broadcast(room); return send(res, 200, view(room, t, now())); }
   return send(res, 404, { error: 'not_found' });
 }
 
