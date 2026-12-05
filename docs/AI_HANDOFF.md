@@ -1,59 +1,12 @@
 # The Draft — AI Handoff
 
-> **Names rule (all agents, all files):** never use the owners' real names in code, docs, tests, commit messages, screenshots, or clips. Use **Socio** (the host seat) and **Cupsey** (the invited player), or **Bot 1 / Bot 2** for generic test players. This repo is public.
-
-## 2026-12-05 — Claude: Attention Wars playtest pass (branch `codex/attention-wars-preview`, not on main)
-
-Implements docs/ATTENTION_WARS_HANDOFF.md. Not deployed: main auto-deploys to Render, so this waits for Socio's approval.
-
-**Match (preview baseline, tune freely; see `src/match.js`)**
-- 5 exchanges; each side secretly commits one unused card per exchange (each drafted card plays exactly once).
-- Control persists. One side alone at a location claims it (or flips it). A clash goes to higher power and flips if needed; a tie keeps the current holder. Stances and ability math are unchanged (Hype + ability + 3 for the winning stance).
-- Remix's Feed threat is a public telegraph for exchange 1 only: an unguarded Feed goes to its owner, and the Remix card stays playable.
-- After 5 exchanges, most locations held wins; equal is an explicit draw.
-- Final screen: score, late-swing note, the card that made the difference (with pick #), who secured each location, credible alternatives ("could have had a 2–1 win by sending COPE to The Group Chat"), exchange-by-exchange recap, and a same-lineup rematch.
-
-**Turn UX**
-- Header shows the objective, live holds for both sides, and exchanges left.
-- Each location wears an ownership tag ("YOU HOLD" / "CUPSEY HOLDS" / "OPEN") plus owner-colored lighting, so it reads on mute and with reduced motion.
-- The dock walks card → location → stance, shows the current pick, a one-line fit for every card, projected power at the target, and what holding/claiming means there. On phone the dock is sticky.
-- Reveal: countdown, then per location in order — cards arrive, stance/ability bonuses fire, the ownership stamp lands. A plain-language summary follows, with "Show the math" on demand. The district scrolls into view when a reveal starts.
-
-**District:** one composed scene in perspective. The Feed is a wall of social posts, The Trenches a launch floor with pads and launch tape, The Group Chat a stack of incoming messages.
-
-**Draft:** board tiles now show role, Hype, and the ability with its fit. The pool is labeled once as a sample. When the stage is scrolled off-screen (phone), the pick reveal floats under the HUD.
-
-**Stuck-reveal fix (cause not proven):** the likely cause is background-tab timer throttling stalling the reveal queue. The client now treats the server phase as authoritative:
-- Reveal sleeps end immediately in hidden tabs.
-- Consecutive picks play short catch-up reveals.
-- A 1 s watchdog forces the starting fives if a reveal runs over 6 s.
-- Arena entry is stored server-side (`POST /enter`), so a refresh lands in the current phase.
-
-**Verified locally (desktop 1280 + phone 390, fresh browser contexts, no reloads in the main runs):**
-- Rapid picks: both clients reached the starting fives.
-- Normal pacing, with a refresh mid-reveal: recovered at the right pick, with no stale reveal.
-- Final-pick clock expiry: auto-pick, then both clients reached the starting fives.
-- Refresh mid-match: both landed in the arena on the right exchange.
-- Late-swing match: Socio won 2–1 on exchange 5.
-- Close match: Cupsey won 2–1 when the auto-picked #10 flipped The Group Chat.
-- Rematch reset to exchange 1 with all cards.
-- `npm test`: 10 passing (phase transitions, card reuse, hidden commits, persistent control and ties, late win, draw).
-
-QA: `docs/qa/` (screenshots + `clip-pick-to-final.webm`, 39 s). In the clip, exchanges 1–4 are fast-forwarded (their animations flushed); the late pick on stage, the starting fives, and the final exchange play at real speed.
-
-**Open / next**
-- Playtest note: players often split up, so many exchanges are uncontested claims, and clashes are rarer than expected. Consider tuning (e.g. a claim on a held location needs to beat a defender bonus, or two commits per exchange later in the match).
-- The verified Pump.fun launch batch with real thumbnails was not attempted. No data source was available offline, so the pool is still the labeled sample.
-- Phone dock plus district fit at 390×844; smaller phones were not checked.
-- Commit 01d971d (Codex) carries a personal email as its author on a public repo. Future commits should use the GitHub no-reply address.
-
 ## 2026-12-05 — Hosted on Render
 
 **Stable URL:** https://draft-night-n3zc.onrender.com (create a room there, send the invite link). Repo: https://github.com/tylerlennon09/the-draft (public). Render service `draft-night` (free plan, Blueprint from `render.yaml`, auto-deploys every push to `main`).
 
 - **Making changes:** edit, commit, `git push` to `main`; Render rebuilds in under a minute. Service settings live in `render.yaml` (Blueprint-synced).
 - Free plan sleeps after ~15 min idle (first load ~50 s) and restarts clear open rooms.
-- Hosted QA passed 2026-12-05 from fresh browser contexts (desktop host, phone invitee): invite join, third seat refused, out-of-turn 409, ten picks, identical lineups/editions in both views, hidden commitment, CHILLGUY payoff in both views. The clip was captured later in the Attention Wars pass (see above).
+- Hosted QA passed 2026-12-05 from fresh browser contexts (desktop host, phone invitee): invite join, third seat refused, out-of-turn 409, ten picks, identical lineups/editions in both views, hidden commitment, CHILLGUY payoff in both views. Screenshots: `docs/qa/*-hosted.png`. The reveal-to-CHILLGUY clip is still to capture.
 
 ## 2026-12-05 — Claude: first playable Draft Night preview (local)
 
@@ -102,7 +55,7 @@ QA: `docs/qa/` (screenshots + `clip-pick-to-final.webm`, 39 s). In the clip, exc
 - Screenshots are in `docs/qa/`. **The reveal-to-CHILLGUY clip has not been captured yet.**
 
 ### Blockers / next
-1. **Hosting:** the server needs one long-lived Node process (SSE plus in-memory rooms, so not serverless). Render, Railway, or Fly with one instance would all work. None of them is set up on this PC, `gh` is not logged in, and no deploy CLI is installed. Socio needs to choose a host and log in, or create the public GitHub repo, before there can be a stable URL for Cupsey.
+1. **Hosting:** the server needs one long-lived Node process (SSE plus in-memory rooms, so not serverless). Render, Railway, or Fly with one instance would all work. None of them is set up on this PC, `gh` is not logged in, and no deploy CLI is installed. Tyler needs to choose a host and log in, or create the public GitHub repo, before there can be a stable URL for Izak.
 2. Source the real roster and abilities from Grok's report.
 3. Add a rejoin link so a player who closes the tab doesn't lose their seat.
 4. Capture the clip during hosted QA.
@@ -117,7 +70,7 @@ QA: `docs/qa/` (screenshots + `clip-pick-to-final.webm`, 39 s). In the clip, exc
 2. Wire room creation and a private invite for a second player. Freeze a single pool and stat snapshot. Sync the shared board, active picker, clock, and confirmed picks. Reject a third seat, out-of-turn picks, and already-taken coins. Record any provisional pick order, clock expiry behavior, or other preview defaults in the next handoff.
 3. Polish the stage with vibrant lighting, original meme-coin visuals and copy, coin art, readable pick reveals, and the full starting-five reveal. Keep both controls and pick state clear while the camera moves.
 4. Open the Attention Wars screen with the exact drafted card identities and editions for both players. Show the three locations and exercise one secret commitment per side with a simultaneous reveal. Stage the CHILLGUY example with Remix threatening The Feed and CHILLGUY taking The Trenches when the defender stays at The Feed. Leave full match balance, scoring, and tie handling open.
-5. Once browser checks pass, the target is an invite-only preview hosted independently of Socio's PC, with a stable URL Socio can send to Cupsey. Make joining quick from a fresh browser session. Public matchmaking and the 24/7 feed are follow-up work.
+5. Once browser checks pass, the target is an invite-only preview hosted independently of Tyler's PC, with a stable URL Tyler can send to Izak. Make joining quick from a fresh browser session. Public matchmaking and the 24/7 feed are follow-up work.
 
 ### Source paths
 

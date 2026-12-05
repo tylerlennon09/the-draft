@@ -111,19 +111,21 @@
 
 <!-- Attention Wars -->
 <section id="v-arena" class="view" hidden>
-  <header class="aw-head">
-    <div class="aw-title-wrap"><p class="kicker">Attention Wars</p><h2 id="aw-title">Exchange 1 of 5</h2><p class="aw-obj" id="aw-obj"></p></div>
-    <div class="aw-score"><div class="sc" id="sc-me"></div><div class="pips" id="pips"></div><div class="sc" id="sc-opp"></div></div>
+  <header class="arena-head">
+    <div><p class="kicker">Attention Wars · preview</p><h2>Exchange <span id="ex-no">1</span></h2></div>
+    <div class="arena-vs"><span class="tag p0" id="a-name0"></span><span>vs</span><span class="tag p1" id="a-name1"></span></div>
   </header>
-  <div class="district-wrap"><div class="district" id="district"></div></div>
-  <div class="final" id="final" hidden></div>
-  <div class="aw-summary" id="aw-summary" hidden></div>
-  <div class="dock" id="dock"></div>
+  <div class="district" id="district"></div>
+  <div class="arena-banner" id="arena-banner" hidden></div>
+  <div class="arena-controls" id="arena-controls"></div>
+  <div class="hand-wrap">
+    <h3>Your starting five</h3>
+    <div class="hand" id="hand"></div>
+  </div>
   <details class="carry" id="carry"><summary>Lineups carried from Draft Night (card-by-card)</summary><div id="carry-body"></div></details>
   <div class="countdown" id="countdown" hidden></div>
 </section>
 
-<div class="reveal-float" id="reveal-float" aria-live="polite"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="/app.js"></script>
 </body>
