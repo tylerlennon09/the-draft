@@ -4,7 +4,7 @@ Two players join a private room, draft five meme coins each from one frozen pool
 
 - Run locally: `npm start` → http://localhost:5180 (Node ≥ 20, no dependencies)
 - Tests: `npm test`
-- Deploy: Render Blueprint in `render.yaml` (single Node web service, health check `/healthz`)
+- Live preview: https://draft-night-n3zc.onrender.com (Render, auto-deploys from `main`; config in `render.yaml`)
 
 Create a room, copy the invite link, and open it in a second browser session. See [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) and [docs/AI_HANDOFF.md](docs/AI_HANDOFF.md).
 

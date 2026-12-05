@@ -1,5 +1,13 @@
 # The Draft — AI Handoff
 
+## 2026-12-05 — Hosted on Render
+
+**Stable URL:** https://draft-night-n3zc.onrender.com (create a room there, send the invite link). Repo: https://github.com/tylerlennon09/the-draft (public). Render service `draft-night` (free plan, Blueprint from `render.yaml`, auto-deploys every push to `main`).
+
+- **Making changes:** edit, commit, `git push` to `main`; Render rebuilds in under a minute. Service settings live in `render.yaml` (Blueprint-synced).
+- Free plan sleeps after ~15 min idle (first load ~50 s) and restarts clear open rooms.
+- Hosted QA passed 2026-12-05 from fresh browser contexts (desktop host, phone invitee): invite join, third seat refused, out-of-turn 409, ten picks, identical lineups/editions in both views, hidden commitment, CHILLGUY payoff in both views. Screenshots: `docs/qa/*-hosted.png`. The reveal-to-CHILLGUY clip is still to capture.
+
 ## 2026-12-05 — Claude: first playable Draft Night preview (local)
 
 **Status:** Playable locally from invite through Attention Wars, verified in two separate browsers (desktop host in the app browser, phone-size invitee in Playwright). **Not hosted yet** (see blockers).
