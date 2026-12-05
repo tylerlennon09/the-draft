@@ -88,7 +88,7 @@ async function api(req, res, url) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
-    if (url.pathname === '/healthz') return send(res, 200, { ok: true, rooms: rooms.size });
+    if (url.pathname === '/healthz') return send(res, 200, { ok: true, rooms: rooms.size, commit: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7) });
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     let p = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
     if (!p || p.startsWith('r/') || p.startsWith('r\\')) p = 'index.html';
