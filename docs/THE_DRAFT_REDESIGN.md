@@ -31,6 +31,17 @@ The current [deployed preview](https://draft-night-n3zc.onrender.com/) proves so
 
 Prototype one exchange of action: scout checks one terminal while runner feints toward the other; defender shifts a unit, the relay changes hands, and the trailing squad has one last chance to complete the upload. Record the two decision points and show why a different drafted role would change the result. Use simple 3D shapes/animations before commissioning art. Avoid full multiplayer action networking, multiple maps, progression, cosmetics and FPS production scope in the slice. Leave the old Attention Wars mode playable while experimenting on a separate branch.
 
+## Grok's clip research — presentation for the 3D slice
+
+Use the [clip research README](https://github.com/tylerlennon09/five-coin-3d-arena-clips) for visual direction. The timestamps are leads: #3 and #4 lack exact moments and #8 lacks a direct clip URL. Verify the moment before using any clip in a review; create original visuals, footage and audio.
+
+- **Starting five (#1–2):** one short, skippable lineup sweep on match entry. Use actual Pump.fun card art and role labels as the five units appear. In later rounds use a brief ready countdown so rematches stay fast.
+- **Objective (#3–4):** keep a steady high-angle camera during live play. Make the Relay's state readable both on the map and on the scoreboard: Available, Carried, Dropped, Uploading, Interrupted, or Complete. Use a visible marker, text, and progress ring so it reads without sound or team colors.
+- **Clutch and replay (#5–8):** show remaining units and the objective timer. Highlight the final active coin without granting a hidden speed or power buff. Use a short optional replay to explain which roster choice turned the round. Route trails are useful for planning previews and replays; live play should preserve the intended information limits.
+- **First 3D review clip:** show the five drafted coins entering, a Relay handoff, and the late pick's decisive move. Check whether a viewer can identify the objective, carrier, time left, and reason for the win at phone size. A stable camera and clear markers come before cinematic cuts.
+
+This research applies to the 3D slice. Phase 1 remains the verified live Pump.fun coin catalog.
+
 ## Sequence, ownership and release
 
 1. Claude implements and tests live catalog first. Before spending time on the old arena or new visual effects, show a verified batch and the live-to-room proof. Return one PR with the data check, failure modes, hosting choice and remaining costs. Keep main untouched during review.
