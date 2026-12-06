@@ -129,7 +129,7 @@ test('late swing: CHILLGUY wins a held Trenches an ordinary card would have lost
   assert.equal(m.winner, 0);
   assert.deepEqual(m.recap.score, [2, 1]);
   assert.equal(m.recap.swing, true);
-  assert.equal(m.recap.decisive.ticker, 'CHILLGUY');
+  assert.equal(m.recap.decisive.ticker, s.room.pool.cards.find((c) => c.id === 'chillguy').ticker); // display ticker of the chillguy card (a real coin on the frozen board)
   assert.equal(m.recap.decisive.exchange, 5);
   assert.ok(m.recap.alts.length > 0, 'the recap offers Cupsey a credible alternative');
 });

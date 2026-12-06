@@ -1,6 +1,8 @@
 // Draft Night + Attention Wars preview client. Vanilla JS, one SSE stream per seat.
 // Rule: the settled server phase always wins over presentation state (reveals, countdowns).
 const $ = (s) => document.querySelector(s);
+/** A quote time shown in full, with its time zone: frozen prices must say when they are from. */
+const stamp = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
 
 const S = {
@@ -31,7 +33,8 @@ function coin(c) {
 <circle cx="50" cy="50" r="49" fill="url(#${g}b)"/><g stroke="#5a3a08" stroke-width="1.2" opacity=".55">${ticks}</g>
 <circle cx="50" cy="50" r="41.5" fill="url(#${g}a)" stroke="rgba(0,0,0,.4)" stroke-width="1.6"/>
 <circle cx="50" cy="50" r="35" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1" stroke-dasharray="2 3"/>
-<text x="50" y="63" font-size="36" text-anchor="middle" font-family="Segoe UI Emoji,Apple Color Emoji,Noto Color Emoji,sans-serif">${c.glyph}</text>
+${c.art ? `<clipPath id="${g}c"><circle cx="50" cy="50" r="40.5"/></clipPath><image href="${esc(c.art)}" x="9.5" y="9.5" width="81" height="81" preserveAspectRatio="xMidYMid slice" clip-path="url(#${g}c)"/>`
+    : `<text x="50" y="63" font-size="36" text-anchor="middle" font-family="Segoe UI Emoji,Apple Color Emoji,Noto Color Emoji,sans-serif">${c.glyph}</text>`}
 <path d="M22 36 A30 30 0 0 1 58 16 A34 26 0 0 0 22 36Z" fill="#fff" opacity=".35"/></svg>`;
 }
 const houseCoin = () => coin({ colors: ['#ff3dbb', '#7b2bff'], glyph: '🎙️' });
@@ -146,7 +149,9 @@ function renderDraft() {
   $('#lobby').hidden = s.status !== 'lobby' || s.side !== 0;
   if (s.status === 'lobby') { $('#invite-url').value = `${location.origin}/r/${s.id}?i=${s.invite}`; setLed('ROOM OPEN', 'DRAFT NIGHT', 'Waiting for a challenger'); }
   renderHud(); renderRails(); renderBoard(); renderScreens();
-  $('#pool-meta').textContent = s.pool ? `Sample pool · fixture coins and stats, not live · frozen ${new Date(s.pool.snapshotAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Pool freezes when the draft starts';
+  $('#pool-meta').textContent = !s.pool ? 'Pool freezes when the draft starts'
+    : s.pool.mode === 'frozen' ? `Real Pump.fun coins · prices frozen as of ${stamp(s.pool.pricesTo)}, not live`
+      : `Sample pool · fixture coins and stats, not live · frozen ${new Date(s.pool.snapshotAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
   const mine = s.status === 'drafting' && s.onClock === s.side && now() >= s.startsAt;
   $('#your-turn').hidden = !mine || !$('#sheet').hidden;
   $('#board').classList.toggle('mine', mine);
@@ -214,8 +219,11 @@ function openSheet(id) {
   $('#sheet-body').innerHTML = `<div class="sd-top">${coin(c)}<div><span class="rv-ribbon" style="--side:${c.colors[0]}">${esc(c.role)} · Hype ${c.hype}</span><h3>${esc(c.ticker)}</h3><div class="muted">${esc(c.name)} · home turf ${locName(c.homeTurf)}</div></div></div>
     <div class="sd-ab"><b>${esc(c.ability.name)}</b> — ${esc(c.ability.text)}</div>
     <p class="sd-lore">${esc(c.lore)}</p>
-    <div class="sd-stats"><div><b>${esc(c.stats.cap)}</b><small>Cap</small></div><div><b>${c.stats.holders.toLocaleString()}</b><small>Holders</small></div><div><b>${esc(c.stats.age)}</b><small>Age</small></div><div><b>${esc(c.stats.change)}</b><small>24h</small></div></div>
-    <p class="sd-note">Sample stats, frozen for this room. Market cap is flavor, never strength. Edition <code>${esc(c.edition)}</code></p>`;
+    ${c.live ? `<div class="sd-stats"><div><b>${esc(c.stats.price)}</b><small>Price</small></div><div><b>${esc(c.stats.cap)}</b><small>Mkt cap</small></div><div><b>${esc(c.stats.liquidity)}</b><small>Liquidity</small></div><div><b>${esc(c.stats.change)}</b><small>24h</small></div></div>
+    <p class="sd-note">Real Pump.fun coin. Price as of <b>${esc(stamp(c.live.quotedAt))}</b> (${esc(c.live.quoteSource)}), frozen: it does not update. Age ${esc(c.stats.age)} at that time. Market values are flavor, never strength.
+      <a href="${esc(c.live.links.dex)}" target="_blank" rel="noopener noreferrer">Chart</a> · <a href="${esc(c.live.links.pump)}" target="_blank" rel="noopener noreferrer">Pump.fun</a> · <a href="${esc(c.live.links.origin)}" target="_blank" rel="noopener noreferrer">${esc(c.live.originProof)}</a> · Edition <code>${esc(c.edition)}</code></p>`
+    : `<div class="sd-stats"><div><b>${esc(c.stats.cap)}</b><small>Cap</small></div><div><b>${c.stats.holders.toLocaleString()}</b><small>Holders</small></div><div><b>${esc(c.stats.age)}</b><small>Age</small></div><div><b>${esc(c.stats.change)}</b><small>24h</small></div></div>
+    <p class="sd-note">Sample stats, frozen for this room. Market cap is flavor, never strength. Edition <code>${esc(c.edition)}</code></p>`}`;
   $('#sheet').hidden = false; syncSheetBtn();
 }
 function syncSheetBtn() {

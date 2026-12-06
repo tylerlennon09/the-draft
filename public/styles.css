@@ -208,6 +208,8 @@ label input { background: rgba(0,0,0,.35); border: 1px solid var(--line); color:
 .sd-stats b { display: block; font: 900 15px var(--display); }
 .sd-stats small { color: var(--muted); font-size: 10px; }
 .sd-note { font-size: 11px; color: var(--muted); margin-top: 8px; }
+.sd-note a { color: #7fe3ff; text-decoration: underline; text-underline-offset: 2px; }
+.sd-note a:hover { color: #fff; }
 .sheet-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
 .sheet-actions .primary { flex: 1; }
 
