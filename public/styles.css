@@ -208,6 +208,8 @@ label input { background: rgba(0,0,0,.35); border: 1px solid var(--line); color:
 .sd-stats b { display: block; font: 900 15px var(--display); }
 .sd-stats small { color: var(--muted); font-size: 10px; }
 .sd-note { font-size: 11px; color: var(--muted); margin-top: 8px; }
+.sd-note a { color: var(--p0); text-underline-offset: 2px; }
+.sd-note a:hover { color: var(--ink); }
 .sheet-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
 .sheet-actions .primary { flex: 1; }
 
@@ -443,3 +445,17 @@ label input { background: rgba(0,0,0,.35); border: 1px solid var(--line); color:
   .stance b { font-size: 11px; letter-spacing: 0; white-space: nowrap; }
   #lock { min-width: 80px; padding: 10px; }
 }
+/* Live coin art (catalog Phase 1). Real art fills the coin; missing art says so. */
+.coin-art { display: block; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #1b1c1f; border: 2px solid rgba(255,255,255,.18); }
+.coin-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.coin-art.missing { display: grid; place-items: center; color: #9a978f; font-size: 10px; text-transform: uppercase; letter-spacing: .05em; border-style: dashed; }
+.tile .px { display: block; font-size: 11px; color: #9be3bd; font-variant-numeric: tabular-nums; }
+.btn.tiny { min-height: 0; padding: 3px 10px; font-size: 11px; }
+.podium-coin .coin-art { width: 100%; height: 100%; }
+.rv-coin .coin-art { width: 100%; animation: spin 2.4s ease-out 1; box-shadow: 0 0 30px var(--c1); }
+.tile .coin-art { width: 48px; height: 48px; grid-row: span 2; }
+.sd-top .coin-art { width: 96px; height: 96px; flex: none; }
+.fc .coin-art { width: 72%; max-width: 84px; margin: 0 auto; }
+.hc .coin-art { width: 50px; height: 50px; margin: 0 auto; }
+@media (max-width: 899px) { .tile .coin-art { width: 40px; height: 40px; } }
+@media (max-width: 899px) { .hc .coin-art { width: 32px; height: 32px; } }

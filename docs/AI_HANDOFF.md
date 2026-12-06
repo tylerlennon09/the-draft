@@ -2,6 +2,17 @@
 
 > **Names rule (all agents, all files):** never use the owners' real names in code, docs, tests, commit messages, screenshots, or clips. Use **Socio** (the host seat) and **Cupsey** (the invited player), or **Bot 1 / Bot 2** for generic test players. This repo is public.
 
+## 2026-12-06 — Claude: redesign Phase 1, live Pump.fun catalog (branch `claude/live-catalog-phase1`, PR for review, not deployed)
+
+Implements section 1 of docs/THE_DRAFT_REDESIGN.md only. Phase 2 (screens), Phase 3 (3D) and deployment are held. The full write-up, live proof, drills and costs are in **docs/CATALOG.md**.
+
+- **What:** `src/catalog/` — PumpPortal stream plus a chain-index poller, origin proven from Solana transactions, supply read from the chain, DEX Screener quotes (exact mint, deterministic pool), art cached by sha256 with SSRF guards, Postgres (PGlite locally), and room snapshots frozen in one transaction. `worker.js` runs the loops in production; `CATALOG_INLINE=1` runs them inside the server locally.
+- **Off by default.** Without `CATALOG_MODE=live` the server is unchanged, and rooms use the labeled sample pool. `render.yaml` is untouched.
+- **Live proof (2026-12-06):** a coin went launch → selectable in 36 s and was frozen into a new room with the same price, quote id and picture hash. Price was checked against DEX Screener directly; picture bytes against the on-chain metadata image. A started room was byte-identical after three restarts while the next room saw new prices and art. DEX outage: every coin left drafts at the 5-minute cutoff, rooms fell back to the labeled sample, and recovery took one quote cycle. Restarts: ten hard kills, with state, cursors and snapshots intact and gaps recorded.
+- **Findings that changed the code:** PumpPortal's free stream carries about 1 create in 5 (hence the chain poller); Pump's mayhem-mode coins mint 2B tokens, which DEX prices as 1B; IPFS gateways rate-limit; copycat tickers and slurs reached a board; graduates seen only at migration had no name.
+- **Waiting on Socio:** hosting spend (≈$20/mo, or ≈$69 with a paid RPC); whether to show or flag mayhem coins; whether to allowlist launch-tool art hosts; whether to add a board-quality floor.
+- **Tests:** `npm test` (34). Live checks are reported separately from fixture checks in docs/CATALOG.md.
+
 ## 2026-12-05 — Claude: solo practice, Play vs Bot (branch `claude/solo-practice-handoff`, PR for review, not deployed)
 
 Implements "Next task: solo practice from the homepage" in docs/ATTENTION_WARS_HANDOFF.md. The tuning PR (#1) is merged and live at 1b93c74. This branch waits for Socio's approval before main.
