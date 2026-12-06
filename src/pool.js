@@ -1,4 +1,6 @@
-// Fixed sample pool for the first Draft Night preview.
+// Fixed sample pool for the first Draft Night preview. Its gameplay traits are also worn by the frozen
+// Pump.fun board (src/frozen.js) when that board is present.
+import { loadFrozenBoard, frozenCards } from './frozen.js';
 //
 // source: "brief-sample"     -> named in the CHILLGUY example from Grok's Attention Wars report (via PROJECT_BRIEF.md)
 // source: "preview-fixture"  -> interim filler invented to unblock the draft. NOT Grok recommendations.
@@ -109,10 +111,27 @@ export const BASE_POOL = [
 
 export const POOL_VERSION = 'dn-preview-pool-v1';
 
-/** Deep-copy the pool and stamp a frozen snapshot + per-card edition for one room. */
-export function freezePool(roomId, at) {
+export const FROZEN_BOARD = loadFrozenBoard();
+
+/**
+ * Deep-copy the pool and stamp a frozen snapshot + per-card edition for one room. Uses the frozen Pump.fun board
+ * (src/frozen.js) when it is present, otherwise the sample pool.
+ */
+export function freezePool(roomId, at, board = FROZEN_BOARD) {
+  const tag = roomId.slice(0, 4).toUpperCase();
+  if (board) {
+    return {
+      version: board.version, mode: 'frozen', snapshotAt: new Date(at).toISOString(),
+      pricesFrom: board.pricesFrom, pricesTo: board.pricesTo, note: board.note,
+      cards: frozenCards(BASE_POOL, board).map((c, i) => ({
+        ...c,
+        edition: `DN-${tag}-P${String(i + 1).padStart(2, '0')}`,
+        editionLabel: `Draft Night · Pump.fun board · Ed. ${String(i + 1).padStart(2, '0')}/16`,
+      })),
+    };
+  }
   return {
-    version: POOL_VERSION,
+    version: POOL_VERSION, mode: 'sample',
     snapshotAt: new Date(at).toISOString(),
     cards: BASE_POOL.map((c, i) => ({
       ...JSON.parse(JSON.stringify(c)),
