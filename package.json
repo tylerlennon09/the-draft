@@ -4,9 +4,17 @@
   "private": true,
   "description": "Draft Night preview: two-player private meme-coin draft that carries into Attention Wars",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node server.js",
     "test": "node --test"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1"
   }
 }

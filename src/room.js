@@ -37,13 +37,13 @@ export function createRoom({ name, now }) {
 }
 
 /** Solo practice: the human takes seat one, Bot 1 fills seat two, and the draft starts immediately. Same pool, snake, and match rules. */
-export function createSoloRoom({ name, now }) {
+export function createSoloRoom({ name, now, live = null }) {
   const { room, token } = createRoom({ name: name || 'Player', now });
   room.solo = true;
   room.seats[0].name = cleanName(name, 'Player');
   room.seats[1] = { token: tok(), name: BOT.name, bot: true };
   room.status = 'drafting';
-  room.pool = freezePool(room.id, now);
+  room.pool = freezePool(room.id, now, live);
   room.startsAt = now + PREVIEW.introMs;
   room.deadline = room.startsAt + PREVIEW.clockMs;
   room.entered[1] = true;
@@ -80,7 +80,7 @@ export function seatOf(room, token) {
   return room.seats.findIndex((s) => s && s.token === token) === -1 ? null : room.seats.findIndex((s) => s && s.token === token);
 }
 
-export function joinRoom(room, { invite, name, token, now }) {
+export function joinRoom(room, { invite, name, token, now, live = null }) {
   const existing = seatOf(room, token);
   if (existing !== null) return { token, seat: existing };          // rejoin from the same session
   if (invite !== room.invite) err(403, 'bad_invite', 'That invite link is not valid for this room.');
@@ -89,7 +89,7 @@ export function joinRoom(room, { invite, name, token, now }) {
   room.seats[1] = { token: tok(), name: cleanName(name, 'Challenger') };
   // Draft starts now: freeze one pool + stat snapshot for the whole room.
   room.status = 'drafting';
-  room.pool = freezePool(room.id, now);
+  room.pool = freezePool(room.id, now, live);
   room.startsAt = now + PREVIEW.introMs;
   room.deadline = room.startsAt + PREVIEW.clockMs;
   room.version++;

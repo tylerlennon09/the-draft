@@ -109,10 +109,27 @@ export const BASE_POOL = [
 
 export const POOL_VERSION = 'dn-preview-pool-v1';
 
-/** Deep-copy the pool and stamp a frozen snapshot + per-card edition for one room. */
-export function freezePool(roomId, at) {
+/**
+ * Deep-copy the pool and stamp a frozen snapshot + per-card edition for one room.
+ * `live` (optional): { cards, window } from the live catalog. Without cards the room gets the
+ * labeled sample, and `live.reason` (if any) says why the live pool was not used.
+ */
+export function freezePool(roomId, at, live = null) {
+  const tag = roomId.slice(0, 4).toUpperCase();
+  if (live?.cards?.length) {
+    const n = live.cards.length;
+    return {
+      version: 'dn-live-pump-v1', mode: 'live', window: live.window ?? null, note: null,
+      snapshotAt: new Date(at).toISOString(),
+      cards: live.cards.map((c, i) => ({
+        ...JSON.parse(JSON.stringify(c)),
+        edition: `DN-${tag}-L${String(i + 1).padStart(2, '0')}`,
+        editionLabel: `Draft Night Live · Ed. ${String(i + 1).padStart(2, '0')}/${n}`,
+      })),
+    };
+  }
   return {
-    version: POOL_VERSION,
+    version: POOL_VERSION, mode: 'sample', note: live?.reason ?? null,
     snapshotAt: new Date(at).toISOString(),
     cards: BASE_POOL.map((c, i) => ({
       ...JSON.parse(JSON.stringify(c)),

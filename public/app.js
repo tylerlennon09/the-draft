@@ -23,6 +23,10 @@ document.addEventListener('visibilitychange', () => { S.flushGen++; settle(); })
 // ---------------- coin art (procedural, original) ----------------
 let uid = 0;
 function coin(c) {
+  // Live coins: the room's frozen, content-addressed art. Missing art is shown as missing, never faked.
+  if (c.live) return c.live.artSha256
+    ? `<span class="coin-art"><img src="/art/${esc(c.live.artSha256)}" alt="" loading="lazy" decoding="async"></span>`
+    : `<span class="coin-art missing" title="No art from the source"><span>no art</span></span>`;
   const g = `cg${++uid}`, [c1, c2] = c.colors;
   const ticks = Array.from({ length: 28 }, (_, i) => { const a = (i / 28) * Math.PI * 2; return `<line x1="${(50 + Math.cos(a) * 44.5).toFixed(1)}" y1="${(50 + Math.sin(a) * 44.5).toFixed(1)}" x2="${(50 + Math.cos(a) * 47).toFixed(1)}" y2="${(50 + Math.sin(a) * 47).toFixed(1)}"/>`; }).join('');
   return `<svg viewBox="0 0 100 100" aria-hidden="true"><defs>
@@ -146,7 +150,10 @@ function renderDraft() {
   $('#lobby').hidden = s.status !== 'lobby' || s.side !== 0;
   if (s.status === 'lobby') { $('#invite-url').value = `${location.origin}/r/${s.id}?i=${s.invite}`; setLed('ROOM OPEN', 'DRAFT NIGHT', 'Waiting for a challenger'); }
   renderHud(); renderRails(); renderBoard(); renderScreens();
-  $('#pool-meta').textContent = s.pool ? `Sample pool · fixture coins and stats, not live · frozen ${new Date(s.pool.snapshotAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Pool freezes when the draft starts';
+  const frozenAt = s.pool && new Date(s.pool.snapshotAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  $('#pool-meta').textContent = !s.pool ? 'Pool freezes when the draft starts'
+    : s.pool.mode === 'live' ? `Live Pump.fun pool · ${s.pool.cards.length} verified coins (last ${s.pool.window}) · prices frozen ${frozenAt}`
+    : `Sample pool · fixture coins and stats, not live · frozen ${frozenAt}${s.pool.note ? ` · ${s.pool.note}` : ''}`;
   const mine = s.status === 'drafting' && s.onClock === s.side && now() >= s.startsAt;
   $('#your-turn').hidden = !mine || !$('#sheet').hidden;
   $('#board').classList.toggle('mine', mine);
@@ -202,20 +209,48 @@ function renderBoard() {
   board.innerHTML = s.pool.cards.map((c) => {
     const p = taken.get(c.id);
     return `<button class="tile ${p ? 'taken' : ''}" data-id="${c.id}" style="--cc:${c.colors[0]}" ${p ? 'aria-disabled="true"' : ''} type="button">
-      ${coin(c)}<span class="tk">${esc(c.ticker)}</span><span class="nm">${esc(c.role)} · Hype ${c.hype}</span>
+      ${coin(c)}<span class="tk">${esc(c.ticker)}</span>${c.live ? `<span class="px">${esc(liveMoney(c.live.priceUsd))} · ${esc(c.stats.cap)} ${c.live.capType === 'fdv' ? 'FDV' : 'MC'}</span>` : ''}<span class="nm">${esc(c.role)} · Hype ${c.hype}</span>
       <span class="ab"><b>${esc(c.ability.name)}</b> ${esc(fit(c))}</span>
       ${p ? `<span class="stamp s${p.side}">${esc(nameOf(p.side).slice(0, 8))} #${p.n}</span>` : ''}</button>`;
   }).join('');
 }
 $('#board').addEventListener('click', (e) => { const b = e.target.closest('.tile'); if (b) openSheet(b.dataset.id); });
 
+// Live values, exactly as frozen for this room. Never rounded to $0.
+function liveMoney(v) {
+  if (v == null || v === '') return 'n/a';
+  const n = Number(v); if (!Number.isFinite(n)) return 'n/a';
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`; if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`; if (n >= 1) return `$${n.toFixed(2)}`;
+  if (n === 0) return '$0';
+  // Sub-cent memecoin prices: $0.0₅236 means five zeros after the point, then 236.
+  let zeros = -Math.floor(Math.log10(n)) - 1;
+  let sig = Math.round(n * 10 ** (zeros + 3));
+  if (sig >= 1000) { zeros -= 1; sig = Math.round(sig / 10); } // 0.0000999999 rounds up to 0.000100
+  if (zeros >= 4) return `$0.0${String(zeros).replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[d])}${sig}`;
+  return `$${n.toPrecision(3)}`;
+}
+function liveStats(c) {
+  const l = c.live, at = new Date(l.quotedAt);
+  const cap = l.capType === 'fdv' ? [liveMoney(l.fdvUsd), 'FDV (no market cap reported)'] : [liveMoney(l.marketCapUsd), 'Market cap'];
+  const link = (href, t) => (href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${t}</a>` : '');
+  return `<div class="sd-stats"><div><b>${esc(liveMoney(l.priceUsd))}</b><small>Price</small></div><div><b>${esc(cap[0])}</b><small>${esc(cap[1])}</small></div>
+      <div><b>${esc(c.stats.age)}</b><small>${l.launchedAt ? 'Since launch' : 'Since graduating'}</small></div><div><b>${esc(liveMoney(l.liquidityUsd))}</b><small>Liquidity</small></div></div>
+    <p class="sd-note">Live Pump.fun coin, ${l.phase === 'graduated' ? 'graduated' : 'on the bonding curve'}. Quote from ${esc(l.quoteSource)} at ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}, frozen for this room. Market values are information only, never strength.
+      <br><code>${esc(l.mint)}</code> <button class="btn tiny" type="button" data-copy="${esc(l.mint)}">Copy CA</button>
+      <br>${[link(l.links.dex, 'DEX Screener'), link(l.links.pump, 'Pump.fun'), link(l.links.origin, 'Origin tx'), link(l.links.solscan, 'Solscan')].filter(Boolean).join(' · ')}</p>`;
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-copy]'); if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copy); toast('Contract address copied'); } catch { toast('Copy failed: select the address instead'); }
+});
+
 function openSheet(id) {
   const c = cardOf(id); S.sheetCard = id;
   $('#sheet-body').innerHTML = `<div class="sd-top">${coin(c)}<div><span class="rv-ribbon" style="--side:${c.colors[0]}">${esc(c.role)} · Hype ${c.hype}</span><h3>${esc(c.ticker)}</h3><div class="muted">${esc(c.name)} · home turf ${locName(c.homeTurf)}</div></div></div>
     <div class="sd-ab"><b>${esc(c.ability.name)}</b> — ${esc(c.ability.text)}</div>
     <p class="sd-lore">${esc(c.lore)}</p>
-    <div class="sd-stats"><div><b>${esc(c.stats.cap)}</b><small>Cap</small></div><div><b>${c.stats.holders.toLocaleString()}</b><small>Holders</small></div><div><b>${esc(c.stats.age)}</b><small>Age</small></div><div><b>${esc(c.stats.change)}</b><small>24h</small></div></div>
-    <p class="sd-note">Sample stats, frozen for this room. Market cap is flavor, never strength. Edition <code>${esc(c.edition)}</code></p>`;
+    ${c.live ? liveStats(c) : `<div class="sd-stats"><div><b>${esc(c.stats.cap)}</b><small>Cap</small></div><div><b>${c.stats.holders.toLocaleString()}</b><small>Holders</small></div><div><b>${esc(c.stats.age)}</b><small>Age</small></div><div><b>${esc(c.stats.change)}</b><small>24h</small></div></div>
+    <p class="sd-note">Sample stats, frozen for this room. Market cap is flavor, never strength. Edition <code>${esc(c.edition)}</code></p>`}`;
   $('#sheet').hidden = false; syncSheetBtn();
 }
 function syncSheetBtn() {
