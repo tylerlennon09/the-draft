@@ -17,6 +17,9 @@ export const PREVIEW = Object.freeze({
   roomTtlMs: 12 * 3600_000,
 });
 
+const SOLO_PREVIEW = Object.freeze({ ...PREVIEW, clockMs: 15_000, revealMs: 350, introMs: 600 });
+const draftRules = (room) => room.solo ? SOLO_PREVIEW : PREVIEW;
+
 export class GameError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
@@ -44,8 +47,8 @@ export function createSoloRoom({ name, now }) {
   room.seats[1] = { token: tok(), name: BOT.name, bot: true };
   room.status = 'drafting';
   room.pool = freezePool(room.id, now);
-  room.startsAt = now + PREVIEW.introMs;
-  room.deadline = room.startsAt + PREVIEW.clockMs;
+  room.startsAt = now + draftRules(room).introMs;
+  room.deadline = room.startsAt + draftRules(room).clockMs;
   room.entered[1] = true;
   return { room, token };
 }
@@ -60,7 +63,7 @@ export function botAct(room, now, rng = Math.random) {
   if (b === -1) return false;
   if (room.status === 'drafting') {
     if (onClock(room) !== b) return false;
-    const due = Math.max(room.startsAt, (room.lastPickAt ?? 0) + PREVIEW.revealMs) + BOT.pickDelayMs;
+    const due = Math.max(room.startsAt, (room.lastPickAt ?? 0) + draftRules(room).revealMs) + BOT.pickDelayMs;
     if (now < due) return false;
     const id = botPick(room, rng);
     const card = room.pool.cards.find((c) => c.id === id);
@@ -90,8 +93,8 @@ export function joinRoom(room, { invite, name, token, now }) {
   // Draft starts now: freeze one pool + stat snapshot for the whole room.
   room.status = 'drafting';
   room.pool = freezePool(room.id, now);
-  room.startsAt = now + PREVIEW.introMs;
-  room.deadline = room.startsAt + PREVIEW.clockMs;
+  room.startsAt = now + draftRules(room).introMs;
+  room.deadline = room.startsAt + draftRules(room).clockMs;
   room.version++;
   return { token: room.seats[1].token, seat: 1 };
 }
@@ -108,7 +111,7 @@ function applyPick(room, side, card, now, auto) {
     room.match = newMatch(1, [lineup(room, 0), lineup(room, 1)]);
     room.match.openedAt = now;
   } else {
-    room.deadline = now + PREVIEW.revealMs + PREVIEW.clockMs;
+    room.deadline = now + draftRules(room).revealMs + draftRules(room).clockMs;
   }
 }
 
@@ -206,7 +209,7 @@ export function view(room, token, now) {
     invite: side === 0 && !room.solo ? room.invite : undefined,
     pool: room.pool, picks: room.picks, onClock: onClock(room),
     startsAt: room.startsAt, deadline: room.deadline, lastPickAt: room.lastPickAt,
-    preview: PREVIEW, entered: room.entered,
+    preview: draftRules(room), entered: room.entered,
     lineups: room.pool ? [lineup(room, 0), lineup(room, 1)] : null,
     match, locations: LOCATIONS, stances: STANCES,
   };

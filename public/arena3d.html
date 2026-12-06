@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay Run · The Draft</title>
+<style>
+  :root { color-scheme:dark; --bg:#181b19; --surface:#222622; --line:#424b43; --ink:#f4efe4; --muted:#bdc4b9; --mint:#a7d9b5; --sand:#e6ba87 }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font: 14px/1.4 system-ui,sans-serif }
+  a { color:var(--mint); text-underline-offset:3px }
+  .top { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 14px; border-bottom:1px solid var(--line); min-height:43px }
+  .round-layout { display:grid; grid-template-columns:minmax(0,1fr) 318px; min-height:calc(100dvh - 43px) }
+  .battlefield { position:relative; min-width:0; min-height:410px; overflow:hidden }
+  #c { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:manipulation }
+  .map-label { position:absolute; transform:translate(-50%,-100%); pointer-events:none; white-space:nowrap; background:#181b19f2; border:1px solid var(--line); border-radius:6px; font-weight:800; text-align:center; line-height:1.15; padding:4px 6px; font-size:12px }
+  #terminal-A { border-color:var(--mint) } #terminal-B { border-color:var(--sand) }
+  .relay-label { color:var(--sand); border-color:var(--sand) }
+  .squad { border-left:1px solid var(--line); background:var(--surface); padding:12px; display:flex; flex-direction:column; gap:8px }
+  .hud,.targets { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+  .hud { justify-content:space-between }
+  #relay { color:var(--mint); min-height:20px }
+  #roster { display:grid; gap:4px }
+  button { background:#2e3630; color:var(--ink); border:1px solid var(--line); border-radius:8px; cursor:pointer; padding:7px 8px; min-height:38px; font:inherit }
+  button:hover { border-color:var(--mint) } button:disabled { opacity:.45; cursor:default }
+  .unit { display:grid; grid-template-columns:24px minmax(0,1fr) auto; gap:6px; align-items:center; text-align:left }
+  .unit img { width:24px; height:24px; object-fit:cover; border-radius:50% }
+  .unit small { color:var(--muted); font-size:11px }
+  .unit[aria-pressed=true], [data-o][aria-pressed=true] { border-color:var(--mint); background:#344439 }
+  #orders { display:grid; grid-template-columns:1fr 1fr; gap:4px }
+  #command,#log { margin:0; color:var(--muted); font-size:12px }
+  dialog { max-width:min(430px,calc(100vw - 28px)); color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:20px }
+  dialog::backdrop { background:#101510c9 }
+  dialog h2 { margin-top:0 } #again { background:var(--mint); color:#18251b; font-weight:750 }
+  @media(max-width:700px) {
+    .round-layout { display:block; min-height:0 }
+    .battlefield { min-height:0; height:clamp(295px,46dvh,440px) }
+    .map-label { font-size:10px; padding:3px 4px }
+    .squad { border-left:0; border-top:1px solid var(--line); padding:8px; gap:6px }
+    #roster { grid-template-columns:repeat(5,minmax(0,1fr)) }
+    .unit { display:flex; flex-direction:column; gap:2px; padding:4px 2px; text-align:center; min-width:0 }
+    .unit b { max-width:100%; overflow:hidden; text-overflow:ellipsis; font-size:10px }
+    .unit small { line-height:1.1 }
+    #orders { grid-template-columns:.75fr .75fr 1fr 1.2fr }
+    #orders button,.targets button { padding-inline:3px; font-size:12px }
+  }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
+</head>
+<body>
+<header class="top"><a href="/">← Home</a><strong>Relay Run</strong><span id="score">You 0 · Bot 0</span></header>
+<main class="round-layout">
+  <section class="battlefield" aria-label="Overhead squad map">
+    <canvas id="c"></canvas>
+    <div class="map-label" id="terminal-A"></div><div class="map-label" id="terminal-B"></div>
+    <div class="map-label relay-label" id="relay-mark"></div>
+  </section>
+  <aside class="squad">
+    <div class="hud"><strong id="round"></strong><span id="time"></span><span id="count"></span></div>
+    <div id="relay" role="status"></div>
+    <div id="roster" aria-label="Select squad members"></div>
+    <div id="orders" aria-label="Squad orders">
+      <button data-o="move">Move</button><button data-o="hold">Hold</button>
+      <button data-o="relay">Fetch Relay</button><button data-o="escort">Escort Carrier</button>
+    </div>
+    <div class="targets"><button id="all">Select all</button><button data-pad="A">Terminal A</button><button data-pad="B">Terminal B</button></div>
+    <p id="command" aria-live="polite">Select units, then tap the field or a terminal.</p>
+    <p id="log" role="status"></p>
+  </aside>
+</main>
+<dialog id="result"><h2 id="rtitle"></h2><p id="rwhy"></p><p id="rscore"></p><div class="targets"><button id="again"></button><a href="/">Draft Again</a></div></dialog>
+<script type="module" src="/round.js"></script>
+</body>
+</html>
