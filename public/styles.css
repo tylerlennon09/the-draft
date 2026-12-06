@@ -33,7 +33,7 @@ h1, h2, h3 { margin: 0; }
 
 /* home */
 .view { min-height: 100dvh; }
-#v-home, #v-join, #v-msg { display: grid; place-items: center; padding: 24px; }
+#v-join, #v-msg { display: grid; place-items: center; padding: 24px; }
 .home-card { width: min(520px, 100%); background: rgba(16,6,44,.72); border: 1px solid var(--line); border-radius: 24px; padding: 32px; backdrop-filter: blur(10px); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
 .wordmark { font: italic 900 clamp(48px, 13vw, 84px)/.9 var(--display); letter-spacing: -.02em; background: linear-gradient(180deg, #fff 30%, #ffd1f1); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 24px rgba(255,61,187,.6)); }
 .wordmark span { display: block; background: linear-gradient(90deg, var(--p0), var(--p1), var(--gold)); -webkit-background-clip: text; background-clip: text; }
@@ -439,9 +439,84 @@ label input { background: rgba(0,0,0,.35); border: 1px solid var(--line); color:
 @media (max-width: 420px) { .hud-status { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
 .countdown span.word { font-size: clamp(56px, 16vw, 180px); }
-.home-note { font-size: 13px; margin: 0; text-align: center; line-height: 1.45; }
 @media (max-width: 400px) {
   .stance { text-align: center; padding: 6px 2px; overflow: hidden; }
   .stance b { font-size: 11px; letter-spacing: 0; white-space: nowrap; }
   #lock { min-width: 80px; padding: 10px; }
+}
+
+/* The public homepage */
+body:has(#v-home:not([hidden])) #bg { display: none; }
+#v-home {
+  --ink: #f4efe4;
+  --muted: #b8b9ad;
+  --line: #3c403a;
+  --mint: #a7d9b5;
+  background: #181b19;
+  color: var(--ink);
+  padding: 0 24px 48px;
+}
+.home-wrap { width: min(1120px, 100%); margin: 0 auto; }
+.home-nav {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  min-height: 68px; border-bottom: 1px solid var(--line);
+}
+.home-nav nav { display: flex; align-items: center; gap: clamp(12px, 3vw, 32px); }
+#v-home a { color: var(--mint); text-underline-offset: 4px; }
+#v-home .home-nav a, #v-home .home-spotlight { color: var(--ink); text-decoration: none; }
+#v-home .home-nav a:hover, #v-home .home-spotlight:hover { color: var(--mint); }
+.home-nav nav a { font-size: 14px; padding-block: 12px; }
+.home-brand { display: inline-flex; gap: 10px; align-items: center; font-weight: 800; white-space: nowrap; }
+.home-brand span { width: 14px; height: 14px; border: 3px solid var(--mint); transform: rotate(-14deg); }
+.home-hero {
+  display: grid; grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr);
+  align-items: center; gap: clamp(28px, 5vw, 76px); padding: clamp(42px, 7vw, 90px) 0;
+}
+.home-intro h1 { font: 850 clamp(62px, 8vw, 106px)/.95 var(--body); letter-spacing: -.06em; }
+.home-lede { max-width: 26ch; margin: 22px 0 24px; font-size: clamp(19px, 2.4vw, 27px); line-height: 1.32; text-wrap: pretty; }
+.home-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#v-home .btn { border-radius: 9px; padding: 10px 16px; }
+#v-home .btn.primary { background: var(--mint); color: #17271c; box-shadow: none; }
+#v-home .btn.primary:hover { background: #c0ebca; }
+.home-name { width: fit-content; display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+.home-name input { min-width: 0; width: 128px; padding: 6px 10px; border-radius: 6px; background: #1e221f; }
+.home-resume { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 14px; font-size: 14px; }
+.home-feature { padding: clamp(12px, 2.5vw, 26px); border: 1px solid var(--line); background: #222622; border-radius: 18px; }
+.home-feature-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+.home-feature-head a { font-size: 14px; }
+.home-featured { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: clamp(6px, 1.4vw, 18px); }
+.home-spotlight { min-width: 0; border: 1px solid var(--line); border-radius: 11px; overflow: hidden; background: #191d1a; }
+.home-spotlight:nth-child(2) { transform: translateY(-4px); }
+.home-spotlight img, .home-spotlight svg { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #282e28; }
+.home-spotlight b { display: block; padding: 9px; font-size: clamp(11px, 1.5vw, 16px); overflow-wrap: anywhere; }
+.home-section { padding: 30px 0; border-top: 1px solid var(--line); }
+.home-section-head { display: flex; flex-wrap: wrap; column-gap: 18px; align-items: baseline; margin-bottom: 16px; }
+.home-section-head h2 { font-size: clamp(30px, 4vw, 48px); letter-spacing: -.06em; }
+.home-section-head p { color: var(--muted); margin: 0; font-size: 14px; }
+.home-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; }
+.home-coin { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #222622; scroll-margin-top: 12px; }
+.home-coin:target { border-color: var(--mint); }
+.home-coin-head { display: flex; gap: 12px; align-items: center; overflow-wrap: anywhere; }
+.home-coin-head img, .home-coin-head svg { width: 50px; height: 50px; flex: none; object-fit: cover; border-radius: 7px; }
+.home-coin-head p, .home-coin-role { margin: 0; font-size: 13px; color: var(--muted); }
+.home-coin-role { margin-top: 12px; }
+.home-ability { margin: 8px 0 12px; font-size: 14px; line-height: 1.45; }
+.home-quote { margin: 0; color: var(--mint); font-size: 13px; }
+.home-quote time { display: block; color: var(--muted); }
+.home-rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin: 0; padding-left: 22px; }
+.home-rules p { margin: 6px 0 0; color: var(--muted); line-height: 1.5; }
+.home-rules li::marker { color: var(--mint); font-weight: 800; }
+.game-nav { padding: 4px 14px; }
+.game-nav a { display: inline-flex; align-items: center; min-height: 36px; color: var(--ink); text-underline-offset: 4px; }
+.final-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 680px) {
+  #v-home { padding-inline: 16px; }
+  .home-nav { min-height: 54px; }
+  .home-nav nav a { font-size: 13px; }
+  .home-brand { gap: 6px; font-size: 14px; }
+  .home-brand span { width: 11px; height: 11px; border-width: 2px; }
+  .home-hero { grid-template-columns: 1fr; gap: 22px; padding: 30px 0 24px; }
+  .home-intro h1 { font-size: clamp(60px, 14vw, 82px); }
+  .home-lede { margin: 14px 0 16px; }
+  .home-rules { grid-template-columns: 1fr; gap: 16px; }
 }
