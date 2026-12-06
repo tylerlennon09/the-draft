@@ -92,7 +92,7 @@ const badgeGeometry = new THREE.CircleGeometry(.64, 24);
 const haloGeometry = new THREE.RingGeometry(.78, 1, 24);
 const mint = 0xa7d9b5, sand = 0xe6ba87;
 let teams, units = [], selected = new Set(), relay, round = 1, scores = [0, 0];
-let clock, active, over, botAt, action = 'move', roundLog = [], decidingPlay, resultWhy, last = performance.now();
+let clock, active, over, botAt, botTerminal, botSwitched, action = 'move', roundLog = [], decidingPlay, resultWhy, last = performance.now();
 
 function texture(url) {
   if (!textures.has(url)) {
@@ -165,6 +165,8 @@ function resetRound() {
   active = false;
   over = false;
   botAt = 0;
+  botTerminal = null;
+  botSwitched = false;
   action = 'move';
   roundLog = [];
   decidingPlay = '';
@@ -348,8 +350,13 @@ function botThink() {
     } else {
       const pressure = (p) => living(0).filter((u) => sight(u.group.position, carrier.group.position))
         .reduce((sum, u) => sum + Math.max(0, 13 - u.group.position.distanceTo(p)), 0);
-      const key = relay.terminal ?? (pressure(TERM.A) < pressure(TERM.B) ? 'A' : 'B');
-      plan(carrier, 'Move', TERM[key]);
+      const a = pressure(TERM.A), b = pressure(TERM.B);
+      if (!botTerminal) botTerminal = a < b ? 'A' : 'B';
+      if (!botSwitched && !relay.terminal && Math.abs(a - b) >= 5) {
+        const open = a < b ? 'A' : 'B';
+        if (open !== botTerminal) { botTerminal = open; botSwitched = true; }
+      }
+      plan(carrier, 'Move', TERM[relay.terminal ?? botTerminal]);
       squad.filter((u) => u !== carrier).forEach((u) => plan(u, 'Escort Carrier', u.target ?? u.group.position));
     }
     return;
@@ -479,9 +486,10 @@ function step(dt) {
 }
 function placeLabel(node, point, text) {
   const view = point.clone().project(camera);
-  node.style.left = `${(view.x * .5 + .5) * 100}%`;
-  node.style.top = `${(-view.y * .5 + .5) * 100}%`;
   if (node.textContent !== text) node.textContent = text;
+  const margin = node.offsetWidth / 2 + 4;
+  node.style.left = `clamp(${margin}px, ${(view.x * .5 + .5) * 100}%, calc(100% - ${margin}px))`;
+  node.style.top = `${(-view.y * .5 + .5) * 100}%`;
 }
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
