@@ -198,11 +198,11 @@ test('Bot 1 waits for its turn and the stage reveal, picks once, and never picks
   const { room, token, t } = solo();
   assert.equal(botAct(room, t + 60_000), false, 'pick 1 belongs to the player');
   humanPick(room, token, t);
-  assert.equal(botAct(room, t + PREVIEW.revealMs), false, 'waits for the reveal plus its delay');
-  const due = t + PREVIEW.revealMs + BOT.pickDelayMs;
+  assert.equal(botAct(room, t + view(room, token, t).preview.revealMs), false, 'waits for the reveal plus its delay');
+  const due = t + view(room, token, t).preview.revealMs + BOT.pickDelayMs;
   assert.equal(botAct(room, due), true);
   assert.equal(botAct(room, due), false, 'pick 3 waits for the pick 2 reveal');
-  assert.equal(botAct(room, due + PREVIEW.revealMs + BOT.pickDelayMs), true, 'snake: Bot 1 also has pick 3');
+  assert.equal(botAct(room, due + view(room, token, t).preview.revealMs + BOT.pickDelayMs), true, 'snake: Bot 1 also has pick 3');
   assert.equal(botAct(room, due + 60_000), false, 'pick 4 is the player\'s again');
   assert.equal(room.picks.length, 3);
   assert.deepEqual(room.picks.map((p) => p.side), [0, 1, 1]);

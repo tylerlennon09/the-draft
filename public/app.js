@@ -11,7 +11,7 @@ const S = {
   roomId: null, token: null, s: null, offset: 0,
   shown: 0, queue: [], revealing: false, revealStart: 0, railFresh: new Set(),
   fivesShowing: false, sheetCard: null, podiumKey: null, wasLive: false,
-  flushGen: 0,
+  flushGen: 0, picking: false,
 };
 const tokenKey = (id) => `dn:seat:${id}`;
 
@@ -58,7 +58,7 @@ function message(kicker, title, body) { $('#msg-kicker').textContent = kicker; $
 /** One line on what a card is for. */
 function fit(c) {
   const { speed, range, acc, armor = 0 } = roundRole(c.role);
-  return `Move ${speed} · Tag range ${range} · Hit chance ${Math.round(acc * 100)}% · ${1 + armor} HP`;
+  return `Move ${speed} · Tag range ${range} · Aim ${(2.05 - acc).toFixed(2)}s · ${1 + armor} HP`;
 }
 
 // ---------------- home ----------------
@@ -193,6 +193,10 @@ let lastDraftPhaseSeen = false;
 function onState(s) {
   S.offset = s.serverNow - Date.now();
   const prev = S.s; S.s = s;
+  if (prev && s.picks.length > prev.picks.length) {
+    const auto = s.picks.slice(prev.picks.length).find((p) => p.auto);
+    if (auto) toast(`Clock expired · ${nameOf(auto.side)} auto-picked ${cardOf(auto.cardId).ticker}`);
+  }
   if (first) {
     first = false;
     // Solo rooms skip the lobby, so the opening intro plays on the first state instead.
@@ -253,7 +257,7 @@ function tickClock() {
   if (s.status === 'drafting') {
     const n = now();
     if (n < s.startsAt) { secs = Math.ceil((s.startsAt - n) / 1000); frac = 1; $('#hud-sub').textContent = `Goes live in ${secs}`; }
-    else { const rem = Math.max(0, Math.min(s.preview.clockMs, s.deadline - n)); secs = Math.ceil(rem / 1000); frac = rem / s.preview.clockMs; low = secs <= 10; if (!S.wasLive) { S.wasLive = true; renderHud(); if (!S.revealing) idleStage(); } }
+    else { const rem = Math.max(0, Math.min(s.preview.clockMs, s.deadline - n)); secs = Math.ceil(rem / 1000); frac = rem / s.preview.clockMs; low = secs <= 5; if (!S.wasLive) { S.wasLive = true; renderHud(); if (!S.revealing) idleStage(); } }
   }
   $('#clock-num').textContent = s.status === 'drafting' ? secs : s.status === 'lobby' ? '–' : '✓';
   $('#clock-ring').style.strokeDashoffset = String(106.8 * (1 - frac));
@@ -282,13 +286,19 @@ function renderBoard() {
   const taken = new Map(s.picks.map((p) => [p.cardId, p]));
   board.innerHTML = s.pool.cards.map((c) => {
     const p = taken.get(c.id);
-    return `<button class="tile ${p ? 'taken' : ''}" data-id="${c.id}" style="--cc:${c.colors[0]}" ${p ? 'aria-disabled="true"' : ''} type="button">
-      ${coin(c)}<span class="tk">${esc(c.ticker)}</span><span class="nm">${esc(c.role)}</span>
+    return `<div class="tile ${p ? 'taken' : ''}" data-id="${c.id}">
+      <button class="coin-pick" type="button" ${p ? 'disabled' : ''} aria-label="Draft ${esc(c.ticker)}">
+      ${coin(c)}<span class="tk">${esc(c.ticker)}</span><span class="nm">${esc(c.role)}</span></button>
       <span class="ab">${esc(fit(c))}</span>
-      ${p ? `<span class="stamp s${p.side}">${esc(nameOf(p.side).slice(0, 8))} #${p.n}</span>` : ''}</button>`;
+      <button class="coin-details" type="button" aria-label="Details for ${esc(c.ticker)}">Details</button>
+      ${p ? `<span class="stamp s${p.side}">${esc(nameOf(p.side).slice(0, 8))} #${p.n}</span>` : ''}</div>`;
   }).join('');
 }
-$('#board').addEventListener('click', (e) => { const b = e.target.closest('.tile'); if (b) openSheet(b.dataset.id); });
+$('#board').addEventListener('click', (e) => {
+  const tile = e.target.closest('.tile');
+  if (e.target.closest('.coin-details')) openSheet(tile.dataset.id);
+  if (e.target.closest('.coin-pick')) draftCoin(tile.dataset.id);
+});
 
 function openSheet(id) {
   const c = cardOf(id); S.sheetCard = id;
@@ -312,10 +322,18 @@ function syncSheetBtn() {
 const closeSheet = () => { $('#sheet').hidden = true; S.sheetCard = null; };
 $('#sheet-close').onclick = closeSheet;
 $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
-$('#sheet-pick').onclick = async () => {
-  const id = S.sheetCard; closeSheet();
-  try { await api(`/${S.roomId}/pick`, { token: S.token, cardId: id, pickNo: S.s.picks.length + 1 }); } catch (e) { toast(e.message); }
-};
+async function draftCoin(id) {
+  const s = S.s;
+  if (S.picking || s.status !== 'drafting' || s.onClock !== s.side || now() < s.startsAt) return;
+  S.picking = true;
+  closeSheet();
+  try {
+    const next = await api(`/${S.roomId}/pick`, { token: S.token, cardId: id, pickNo: s.picks.length + 1 });
+    if (next.version > S.s.version) onState(next);
+  } catch (e) { toast(e.message); }
+  finally { S.picking = false; }
+}
+$('#sheet-pick').onclick = () => draftCoin(S.sheetCard);
 $('#copy-invite').onclick = async () => {
   const i = $('#invite-url');
   try { await navigator.clipboard.writeText(i.value); } catch { i.select(); document.execCommand('copy'); }
@@ -344,6 +362,7 @@ function idleStage() {
   } else if (s.status === 'complete') setLed('FINAL', 'STARTING FIVES', 'Both lineups are locked');
 }
 async function intro() {
+  if (S.s.solo) return;
   S.revealing = true; S.revealStart = Date.now(); $('#stage').classList.add('hot');
   cut('cam-high'); setLed('TONIGHT', 'DRAFT NIGHT', `${nameOf(0)} vs ${nameOf(1)}`); await sleep(1300);
   cut('cam-s0'); setLed('IN THIS CORNER', nameOf(0).toUpperCase(), 'Picks first'); await sleep(1100);
@@ -363,7 +382,7 @@ async function pump() {
 const stageOffscreen = () => { const r = $('#stage').getBoundingClientRect(); return r.bottom < 90 || r.top > innerHeight - 60; };
 async function playReveal(p, hurry) {
   const c = cardOf(p.cardId); if (!c) return;
-  const who = nameOf(p.side), k = hurry ? 0.35 : 1;
+  const who = nameOf(p.side), k = S.s.solo ? .18 : hurry ? .26 : .32;
   setColors(c); $('#stage').classList.add('hot');
   cut(`cam-s${p.side}`); setLed(`PICK #${p.n}${p.auto ? ' · AUTO' : ''}`, 'THE PICK IS IN', `${who}${p.auto ? ' (clock expired)' : ''}`);
   await sleep(450 * k);
@@ -391,17 +410,23 @@ async function showFives(fast) {
     const row = $(`#fives${side}`); row.dataset.name = `${s.seats[side].name}${s.side === side ? ' (you)' : ''}`;
     row.innerHTML = s.lineups[side].map((c) => `<div class="fc" style="--cc:${c.colors[0]}">${coin(c)}<b>${esc(c.ticker)}</b><small>Pick #${c.pickNo} · ${esc(c.role)}</small><div class="ed">${esc(c.edition)}</div></div>`).join('');
   }
-  $('#play-3d').hidden = !s.solo || !fast;          // the entry button is never hidden behind a slow animation for long
+  $('#play-3d').hidden = !s.solo;
+  $('#skip-fives').hidden = fast;          // the entry button is never hidden behind a slow animation for long
   for (const side of [0, 1]) {
     $('#fives0').classList.toggle('lit', side === 0); $('#fives1').classList.toggle('lit', side === 1);
-    for (const el of $(`#fives${side}`).children) { el.classList.add('in'); await sleep(d); }
+    for (const el of $(`#fives${side}`).children) { el.classList.add('in'); if (!$('#skip-fives').hidden) await sleep(d); }
     await sleep(fast ? 0 : 350);
   }
   for (const el of document.querySelectorAll('.fc')) el.classList.add('in');
   $('#fives0').classList.add('lit'); $('#fives1').classList.add('lit');
-  $('#play-3d').hidden = !s.solo; S.fivesShowing = false;
+  $('#play-3d').hidden = !s.solo; $('#skip-fives').hidden = true; S.fivesShowing = false;
 }
 // 3D prototype: same tab, so the seat token in sessionStorage goes with it; the arena reads both lineups from the room.
+$('#skip-fives').onclick = () => {
+  $('#skip-fives').hidden = true;
+  S.flushGen++;
+  for (const card of document.querySelectorAll('.fc')) card.classList.add('in');
+};
 $('#play-3d').onclick = () => {
   if (S.s?.solo) location.href = `/arena3d.html?room=${encodeURIComponent(S.roomId)}`;
 };

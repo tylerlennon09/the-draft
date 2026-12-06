@@ -6,7 +6,7 @@ import { resolveExchange, holds } from './match.js';
 
 export const BOT = Object.freeze({
   name: 'Bot 1',
-  pickDelayMs: 1_800,   // after the previous pick's stage reveal
+  pickDelayMs: 250,   // after the previous pick's stage reveal
   commitDelayMs: 2_500, // after an exchange opens, so the human sees "Bot 1 is choosing…"
 });
 
