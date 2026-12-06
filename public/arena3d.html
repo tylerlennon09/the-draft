@@ -290,9 +290,11 @@ function end(winner, why) {
 // ---------- loop ----------
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
-let last = performance.now();
+// The simulation runs on its own fixed tick so it keeps going even when animation frames are throttled.
+let last = performance.now(), lastFrame = performance.now();
+setInterval(() => { const now = performance.now(); let dt = Math.min(.25, (now - last) / 1000); last = now; while (dt > 0) { step(Math.min(.05, dt)); dt -= .05; } }, 33);
 function frame(now) {
-  const dt = Math.min(.05, (now - last) / 1000); last = now; step(dt);
+  const dt = Math.min(.05, (now - lastFrame) / 1000); lastFrame = now;
   relayMesh.position.copy(relay.pos).setY(relay.carrier ? 2.3 : .7 + Math.sin(now / 300) * .15); relayMesh.rotation.y += dt * 2;
   relayBeam.position.copy(relay.pos).setY(3); relayBeam.visible = relay.state !== 'Complete';
   for (let i = tracers.length - 1; i >= 0; i--) { const t = tracers[i]; t.t -= dt; t.l.material.opacity = t.t / .15; if (t.t <= 0) { scene.remove(t.l); t.l.geometry.dispose(); tracers.splice(i, 1); } }
