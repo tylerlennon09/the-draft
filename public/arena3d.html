@@ -59,6 +59,7 @@
 <div id="result"><div class="box"><h2 id="rtitle"></h2><div id="rwhy"></div><p><button id="again">Play again</button></div></div>
 <script type="module">
 import * as THREE from 'three';
+import { roundRole } from './round-roles.js';
 
 // ---------- map ----------
 const W = 40, H = 28; // world x in [-20,20], z in [-14,14], 1 cell = 1 unit
@@ -145,10 +146,7 @@ const DEF = [
   { name: 'Lookout', speed: 4.2, range: 9, acc: .48 },
 ];
 // Drafted cards bring their role; the role sets movement and tag stats (market values never do).
-const ROLE = { Threat: { speed: 4.8, range: 8, acc: .5 }, Striker: { speed: 4.4, range: 9, acc: .56 }, Bruiser: { speed: 4.0, range: 6, acc: .5, armor: 1 },
-  Anchor: { speed: 3.6, range: 7, acc: .5, armor: 1 }, Wall: { speed: 3.4, range: 6, acc: .42, armor: 1 }, Caller: { speed: 4.6, range: 8, acc: .45 },
-  Counter: { speed: 4.2, range: 8, acc: .5 }, Scrapper: { speed: 5.0, range: 6, acc: .42 } };
-const fromCard = (c) => ({ ...(ROLE[c.role] ?? { speed: 4.2, range: 7, acc: .47 }), name: c.ticker, role: c.role, art: c.art ?? null, pickNo: c.pickNo });
+const fromCard = (c) => ({ ...roundRole(c.role), name: c.ticker, role: c.role, art: c.art ?? null, pickNo: c.pickNo });
 let squads = { atk: ATK.map((x) => ({ ...x, role: x.name })), def: DEF.map((x) => ({ ...x, role: x.name })) }, matchInfo = null;
 const texCache = new Map(), loader = new THREE.TextureLoader();
 const artTex = (url) => { if (!texCache.has(url)) { const t = loader.load(url); t.colorSpace = THREE.SRGBColorSpace; texCache.set(url, t); } return texCache.get(url); };
