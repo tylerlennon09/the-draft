@@ -125,32 +125,75 @@ export function verifyMigrationTx(tx, mint) {
   return { ok: true, migratedAt: new Date(tx.blockTime * 1000).toISOString(), slot: tx.slot };
 }
 
+/** Mints a tx claims to create, read from Pump instructions that name the mint authority (accounts[0] is the mint). Proof is still verifyCreateTx. */
+export function createMintsInTx(tx) {
+  if (!tx?.transaction) return [];
+  return [...new Set(allIx(tx).map((x) => x.ix).filter((ix) => ix.programId === PUMP_PROGRAM && ix.accounts?.[1] === PUMP_MINT_AUTHORITY && isMint(ix.accounts?.[0])).map((ix) => ix.accounts[0]))];
+}
+/** Mints a tx claims to migrate: Pump instructions naming the migration account (accounts[2] is the mint). Proof is still verifyMigrationTx. */
+export function migrationMintsInTx(tx) {
+  if (!tx?.transaction) return [];
+  return [...new Set(allIx(tx).map((x) => x.ix).filter((ix) => ix.programId === PUMP_PROGRAM && ix.accounts?.[1] === PUMP_MIGRATION_ACCOUNT && isMint(ix.accounts?.[2])).map((ix) => ix.accounts[2]))];
+}
+
+/** Pump's migration index: account[1] of every Migrate / MigrateV2 instruction, so its signature list is a narrow graduation index. */
+export const PUMP_MIGRATION_ACCOUNT = '39azUYFWPz3VHgKCf3VChUwbpURdCHRxjWVowf5jUJjg';
+
 // ---------- RPC client ----------
-/** Minimal JSON-RPC client with a request spacing floor and backoff on 429/5xx. The URL (may hold an API key) stays server-side. */
-export function rpcClient({ url = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com', minGapMs = Number(process.env.SOLANA_RPC_GAP_MS || 600), fetchImpl = fetch } = {}) {
+// Credits per request. Helius bills getTransaction, getSignaturesForAddress and getAccountInfo at 1 credit
+// each (standard RPC calls, historical included); every request sent counts, retries too.
+const DEFAULT_CREDIT_WEIGHTS = { getTransaction: 1, getSignaturesForAddress: 1, getAccountInfo: 1 };
+function creditWeights() {
+  try { return { ...DEFAULT_CREDIT_WEIGHTS, ...JSON.parse(process.env.RPC_CREDIT_WEIGHTS || '{}') }; } catch { return DEFAULT_CREDIT_WEIGHTS; }
+}
+
+/**
+ * Minimal JSON-RPC client with a request spacing floor and backoff on 429/5xx. The URL (may hold an API key)
+ * stays server-side. Metered per method: first attempts, retries, final errors, rate-limit answers and credits.
+ */
+export function rpcClient({ url = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com', minGapMs = Number(process.env.SOLANA_RPC_GAP_MS || 600), fetchImpl = fetch, weights = creditWeights() } = {}) {
   let next = 0; let chain = Promise.resolve();
   const slot = () => { const r = chain.then(async () => { const w = next - Date.now(); if (w > 0) await new Promise((s) => setTimeout(s, w)); next = Date.now() + minGapMs; }); chain = r; return r; };
+  let stats = {}; const total = {};
+  let hourKey = -1, hourCredits = 0;
+  const bump = (method, k, n = 1) => {
+    for (const s of [stats, total]) { const m = (s[method] ??= { calls: 0, retries: 0, errors: 0, limited: 0, credits: 0 }); m[k] += n; }
+    if (k === 'credits') { const h = Math.floor(Date.now() / 3600_000); if (h !== hourKey) { hourKey = h; hourCredits = 0; } hourCredits += n; }
+  };
   async function call(method, params, tries = 4) {
+    bump(method, 'calls');
     for (let a = 0; ; a++) {
       await slot();
+      if (a > 0) bump(method, 'retries');
+      bump(method, 'credits', weights[method] ?? 1);
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
       try {
         const r = await fetchImpl(url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+        if (r.status === 429) bump(method, 'limited');
         if ((r.status === 429 || r.status >= 500) && a < tries) { next = Date.now() + 1000 * 2 ** a; continue; }
         const j = await r.json();
         if (j.error) {
-          if ((j.error.code === 429 || /too many requests/i.test(j.error.message ?? '')) && a < tries) { next = Date.now() + 1000 * 2 ** a; continue; }
+          const limited = j.error.code === 429 || /too many requests/i.test(j.error.message ?? '');
+          if (limited) bump(method, 'limited');
+          if (limited && a < tries) { next = Date.now() + 1000 * 2 ** a; continue; }
           throw Object.assign(new Error(`RPC ${method}: ${j.error.message}`), { fatal: true }); // a real answer: retrying will not change it
         }
         return j.result;
       } catch (e) {
-        if (e.fatal || a >= tries) throw e.fatal ? e : new Error(`RPC ${method}: ${e.name === 'AbortError' ? 'timeout' : e.message}`);
+        if (e.fatal || a >= tries) { bump(method, 'errors'); throw e.fatal ? e : new Error(`RPC ${method}: ${e.name === 'AbortError' ? 'timeout' : e.message}`); }
         next = Date.now() + 1000 * 2 ** a;
       } finally { clearTimeout(t); }
     }
   }
   return {
     url: url.replace(/(api[-_]?key=)[^&]+/i, '$1***'),
+    keyed: url !== 'https://api.mainnet-beta.solana.com',
+    /** Counts since the last takeStats() call, then reset. */
+    takeStats() { const s = stats; stats = {}; return s; },
+    /** Counts since the client was made. */
+    totals: () => structuredClone(total),
+    /** Credits sent in the current clock hour (the budget governor's input). */
+    creditsThisHour: () => (hourKey === Math.floor(Date.now() / 3600_000) ? hourCredits : 0),
     // Pump now sends some transactions in the newer v1 format: ask for it, or those creates read as errors.
     getTransaction: (sig) => call('getTransaction', [sig, { encoding: 'jsonParsed', maxSupportedTransactionVersion: Number(process.env.SOLANA_MAX_TX_VERSION ?? 1), commitment: 'confirmed' }]),
     getMintInfo: async (mint) => parseMintAccount((await call('getAccountInfo', [mint, { encoding: 'jsonParsed', commitment: 'confirmed' }]))?.value, mint),

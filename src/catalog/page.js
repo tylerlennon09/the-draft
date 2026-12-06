@@ -23,7 +23,8 @@ export function catalogPage({ coins, health, now = new Date() }) {
       <td>${cap}<br><small>${c.liquidity_usd ? `liq ${usd(c.liquidity_usd)}` : ''}${c.dex_id ? ` · ${esc(c.dex_id)}` : ''}</small></td>
       <td>${esc(age)}<br><small>${esc(c.phase)}</small></td><td>${links}</td></tr>`;
   };
-  const sel = health.counts?.selectable ?? coins.filter((c) => c.selectable).length; // the listing is capped; health counts every coin
+  const sel = h.counts?.eligible24h ?? coins.filter((c) => c.selectable).length; // the listing is capped; health counts every coin
+  const lag = (ix) => h.chain?.[ix] ? `${h.chain[ix].pending} pending, oldest ${h.chain[ix].queueLagSec}s` : '—';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Catalog check · The Draft</title>
 <style>body{font:14px/1.4 system-ui,sans-serif;background:#111214;color:#e9e6df;margin:0;padding:16px}h1{font-size:20px;margin:0 0 4px}small{color:#9a978f}a{color:#7fd8a8}
 .k{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.k div{background:#1b1c1f;border:1px solid #2b2c30;border-radius:10px;padding:8px 12px}.k b{display:block;font-size:18px}
@@ -32,8 +33,8 @@ td.art img,.noart{width:48px;height:48px;border-radius:10px;object-fit:cover;dis
 .st{display:inline-block;border-radius:6px;padding:1px 6px;font-size:12px;background:#2a2b30}.st.quoted{background:#1f3b2c}.st.sel{background:#2e6b4a;color:#fff}.st.rejected,.st.flagged{background:#4a2323}.st.stale{background:#4a3c1f}
 code{font-size:11px;color:#b9b5ab}</style></head><body>
 <h1>Live Pump.fun catalog · check page</h1><small>Rendered ${ts(now)}. Phase 1 proof; the real Coins screen comes later. Market values are as observed upstream and never affect gameplay strength.</small>
-<div class="k"><div><b>${sel}</b>selectable now</div><div><b>${h.counts.verified}</b>origin verified</div><div><b>${h.backlog.awaitingOrigin}</b>awaiting origin</div><div><b>${h.missing.quote}</b>price pending</div>
-<div><b>${h.missing.art + h.missing.artRejected}</b>no art (${h.missing.artRejected} off-allowlist host)</div><div><b>${h.missing.artErrors}</b>art fetch errors</div><div><b>${h.freshness.medianQuoteAgeSec ?? '—'}s</b>median quote age (cutoff ${h.freshness.cutoffSec}s)</div><div><b>${ts(h.stream.lastEventAt)}</b>last stream event</div><div><b>${ts(h.lastRefresh.quotes)}</b>last quote refresh</div></div>
-${h.gaps.length ? `<p><small>Recent feed gaps: ${h.gaps.map((g) => `${ts(g.from_at)} → ${ts(g.to_at)} ${esc(g.status)} (${g.replayed} replayed)`).join('; ')}</small></p>` : ''}
+<div class="k"><div><b>${sel}</b>board-eligible, 24h (${h.counts.eligible72h} in 72h, +${h.counts.freshPicks} fresh)</div><div><b>${h.counts.verified}</b>origin verified</div><div><b>${h.backlog.awaitingOrigin}</b>awaiting origin</div><div><b>${h.missing.quote}</b>price pending</div>
+<div><b>${h.missing.art + h.missing.artRejected}</b>no art (${h.missing.artRejected} off-allowlist host)</div><div><b>${h.missing.artErrors}</b>art fetch errors</div><div><b>${h.freshness.medianQuoteAgeSec ?? '—'}s</b>median quote age (cutoff ${h.freshness.cutoffSec}s)</div><div><b>${ts(h.stream.lastEventAt)}</b>last stream event</div><div><b>${ts(h.lastRefresh.quotes)}</b>last quote refresh</div><div><b>${esc(lag('creates'))}</b>chain creates queue</div><div><b>${esc(lag('migrations'))}</b>chain migrations queue</div><div><b>${(h.rpc?.monthlyForecast ?? 0).toLocaleString('en-US')}</b>RPC credits/month forecast</div></div>
+${h.gaps.length ? `<p><small>Recent feed gaps: ${h.gaps.map((g) => `${ts(g.from_at)} → ${ts(g.to_at)} ${esc(g.status)} (${g.replayed} from chain)`).join('; ')}</small></p>` : ''}
 <table><tbody>${coins.map(row).join('')}</tbody></table></body></html>`;
 }

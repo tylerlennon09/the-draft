@@ -42,7 +42,12 @@ export async function openDb({ url = process.env.DATABASE_URL, dir = process.env
   return db;
 }
 
+// v1 (never deployed) had no schema_info and an ingest_runs table. Its tables differ in shape, so a local
+// v1 store is dropped and rebuilt rather than altered in place.
+const V1_TABLES = ['ingest_runs', 'room_snapshot_cards', 'room_snapshots', 'quotes', 'art', 'art_blobs', 'token_events', 'feed_gaps', 'feed_checkpoints', 'tokens'];
 export async function migrate(db) {
+  const v1 = (await db.query(`SELECT to_regclass('ingest_runs') IS NOT NULL AS v1`)).rows[0]?.v1;
+  if (v1) for (const t of V1_TABLES) await db.query(`DROP TABLE IF EXISTS ${t} CASCADE`);
   if (db.kind.startsWith('pglite')) { // PGlite's exec runs a multi-statement script
     await db.tx(async (q) => { for (const stmt of SCHEMA.split(/;\s*\n/).map((s) => s.trim()).filter(Boolean)) await q.query(stmt); });
   } else {

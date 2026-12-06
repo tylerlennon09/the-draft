@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, extname, dirname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRoom, createSoloRoom, botAct, joinRoom, pick, tick, commit, rematch, enterArena, view, GameError, seatOf } from './src/room.js';
-import { openCatalog } from './src/catalog/service.js';
+import { openCatalog, securePool as secure } from './src/catalog/service.js';
 import { catalogPage } from './src/catalog/page.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -16,31 +16,46 @@ const now = () => Date.now();
 const catalog = await openCatalog().catch((e) => { console.error('[catalog] disabled:', e.message); return null; });
 /** Live pool for a room about to start (or a reason for the labeled sample), then the snapshot write. */
 const livePool = async () => (catalog ? catalog.poolForRoom('new', new Date()) : null);
-const storeSnapshot = (room) => catalog?.snapshot(room).catch((e) => console.error('[catalog] snapshot failed', room.id, e.message));
+/** Store a live room's frozen pool before publishing it; on failure the room is downgraded to the labeled sample, with the reason. */
+const securePool = (room) => (catalog ? secure(room, (r) => catalog.snapshot(r)) : null);
 
 const rooms = new Map();
 const streams = new Map(); // roomId -> Set<{res, token}>
 
-// Light persistence so a restart mid-preview doesn't drop rooms.
+// Rooms survive a restart or deploy: in Postgres when the catalog is on (the full room state, not just the
+// card snapshot), otherwise in data/rooms.json for local previews.
 const STORE = join(DATA, 'rooms.json');
-if (existsSync(STORE)) {
+const dirty = new Set();
+if (catalog) {
+  try { for (const r of await catalog.rooms.load()) rooms.set(r.id, r); console.log(`[rooms] restored ${rooms.size} from ${catalog.db.kind}`); }
+  catch (e) { console.error('[rooms] restore failed', e.message); }
+} else if (existsSync(STORE)) {
   try { for (const r of JSON.parse(readFileSync(STORE, 'utf8'))) if (r.expiresAt > now() && r.entered) rooms.set(r.id, r); } catch {}
 }
 let saveTimer = null;
-const persist = () => { clearTimeout(saveTimer); saveTimer = setTimeout(async () => {
-  await mkdir(DATA, { recursive: true }); await writeFile(STORE, JSON.stringify([...rooms.values()]));
-}, 250); };
+const persist = (room) => {
+  if (room) dirty.add(room.id);
+  clearTimeout(saveTimer); saveTimer = setTimeout(async () => {
+    try {
+      if (catalog) {
+        const ids = [...dirty]; dirty.clear();
+        try { await catalog.rooms.save(ids.map((id) => rooms.get(id)).filter(Boolean)); } catch (e) { for (const id of ids) dirty.add(id); throw e; }
+      }
+      else { await mkdir(DATA, { recursive: true }); await writeFile(STORE, JSON.stringify([...rooms.values()])); }
+    } catch (e) { console.error('[rooms] save failed', e.message); }
+  }, 250);
+};
 
 function broadcast(room) {
   for (const s of streams.get(room.id) ?? []) s.res.write(`data: ${JSON.stringify(view(room, s.token, now()))}\n\n`);
-  persist();
+  persist(room);
 }
 
 setInterval(() => {
   for (const r of rooms.values()) {
     if (tick(r, now())) broadcast(r);
     if (botAct(r, now())) broadcast(r);
-    if (r.expiresAt < now() - 3600_000) rooms.delete(r.id);
+    if (r.expiresAt < now() - 3600_000) { rooms.delete(r.id); catalog?.rooms.remove([r.id]).catch(() => {}); }
   }
 }, 250);
 setInterval(() => { for (const set of streams.values()) for (const s of set) s.res.write(': ka\n\n'); }, 15000);
@@ -57,8 +72,8 @@ async function api(req, res, url) {
     const b = await body(req);
     const live = b.solo ? await livePool() : null;
     const { room, token } = (b.solo ? createSoloRoom : createRoom)({ name: b.name, now: now(), live });
-    rooms.set(room.id, room); persist();
-    if (room.pool) await storeSnapshot(room);
+    await securePool(room); // before the room exists for anyone
+    rooms.set(room.id, room); persist(room);
     return send(res, 201, { roomId: room.id, token, invite: room.solo ? undefined : room.invite, solo: !!room.solo });
   }
   if (parts[1] !== 'rooms' || !parts[2]) return send(res, 404, { error: 'not_found' });
@@ -89,7 +104,7 @@ async function api(req, res, url) {
     const starting = !room.seats[1] && seatOf(room, t) === null && b.invite === room.invite;
     const live = starting ? await livePool() : null;
     const r = joinRoom(room, { invite: b.invite, name: b.name, token: t, now: now(), live });
-    if (starting && room.pool) await storeSnapshot(room);
+    if (starting) await securePool(room); // picks cannot start before the intro ends; nothing is broadcast until this settles
     broadcast(room); return send(res, 200, r);
   }
   if (action === 'pick') { pick(room, { token: t, cardId: b.cardId, pickNo: b.pickNo, now: now() }); broadcast(room); return send(res, 200, view(room, t, now())); }

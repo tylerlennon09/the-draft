@@ -41,12 +41,31 @@ export function consistency({ price_usd, market_cap_usd, fdv_usd }, { supply = P
   return notes.length ? { consistency: 'mismatch', note: notes.join('; ') } : { consistency: 'ok', note: mc == null ? 'FDV only' : null };
 }
 
+// A pinned pool is only left on purpose: when it is gone from the response, when it is illiquid and a liquid
+// pool exists, or when another pool is clearly bigger (both thresholds below). Small liquidity swings between
+// two similar pools never flip the price source back and forth.
+export const SWITCH_RATIO = Number(process.env.POOL_SWITCH_RATIO || 2);
+export const SWITCH_MIN_GAIN_USD = Number(process.env.POOL_SWITCH_MIN_USD || 5000);
+
+/** Pick the pool for one mint. Returns { chosen, switchedFrom, reason } (reason null when the pin holds or is new). */
+export function choosePool(cands, pinned, { minLiquidity = MIN_LIQUIDITY_USD } = {}) {
+  const liquid = cands.filter((c) => c.liq >= minLiquidity);
+  const best = [...(liquid.length ? liquid : cands)].sort((a, b) => b.liq - a.liq || (a.pair < b.pair ? -1 : 1))[0];
+  if (!pinned) return { chosen: best, switchedFrom: null, reason: null };
+  const pin = cands.find((c) => c.pair === pinned);
+  if (!pin) return { chosen: best, switchedFrom: pinned, reason: 'pinned pool missing from the response' };
+  if (pin === best) return { chosen: pin, switchedFrom: null, reason: null };
+  if (pin.liq < minLiquidity && best.liq >= minLiquidity) return { chosen: best, switchedFrom: pinned, reason: `pinned pool under USD ${minLiquidity} liquidity, another pool has USD ${Math.round(best.liq)}` };
+  if (best.liq > pin.liq * SWITCH_RATIO && best.liq - pin.liq > SWITCH_MIN_GAIN_USD) return { chosen: best, switchedFrom: pinned, reason: `another pool has USD ${Math.round(best.liq)} liquidity vs USD ${Math.round(pin.liq)}` };
+  return { chosen: pin, switchedFrom: null, reason: null };
+}
+
 /**
- * Normalize a /tokens/v1 response for the wanted mints. One quote per mint, chosen deterministically:
- * exact base mint on Solana, a known quote token, liquid pools first (>= MIN_LIQUIDITY_USD), then by
- * liquidity, then by pair address. Art comes only from a pair whose base mint is this exact mint.
+ * Normalize a /tokens/v1 response for the wanted mints. One quote per mint: exact base mint on Solana, a known
+ * quote token, and the pool chosen by choosePool (the pinned pool when one is given and still sound; otherwise
+ * liquid pools first, then by liquidity, then by pair address). Art comes only from a pair whose base mint is this mint.
  */
-export function normalizeDexPairs(pairs, wanted, { observedAt = new Date().toISOString(), minLiquidity = MIN_LIQUIDITY_USD } = {}) {
+export function normalizeDexPairs(pairs, wanted, { observedAt = new Date().toISOString(), minLiquidity = MIN_LIQUIDITY_USD, pinned = new Map() } = {}) {
   const list = Array.isArray(pairs) ? pairs : Array.isArray(pairs?.pairs) ? pairs.pairs : [];
   const by = new Map();
   for (const p of list) {
@@ -59,9 +78,8 @@ export function normalizeDexPairs(pairs, wanted, { observedAt = new Date().toISO
   }
   const out = [];
   for (const [mint, cands] of by) {
-    const liquid = cands.filter((c) => c.liq >= minLiquidity);
-    const pool = (liquid.length ? liquid : cands).sort((a, b) => b.liq - a.liq || (a.pair < b.pair ? -1 : 1));
-    const { p, quote, pair } = pool[0];
+    const pick = choosePool(cands, pinned.get(mint) ?? null, { minLiquidity });
+    const { p, quote, pair } = pick.chosen;
     const row = {
       mint, source: 'dexscreener', source_url: clean(p.url, 200) ?? `https://dexscreener.com/solana/${pair}`,
       pair_address: pair, dex_id: clean(p.dexId, 30), quote_symbol: quote,
@@ -69,7 +87,8 @@ export function normalizeDexPairs(pairs, wanted, { observedAt = new Date().toISO
       volume_h1_usd: dec(p.volume?.h1), volume_h24_usd: dec(p.volume?.h24), change_h1_pct: sgn(p.priceChange?.h1), change_h24_pct: sgn(p.priceChange?.h24),
       pair_created_at: Number.isFinite(p.pairCreatedAt) ? new Date(p.pairCreatedAt).toISOString() : null,
       name: clean(p.baseToken?.name, 60), symbol: clean(p.baseToken?.symbol, 24),
-      image_url: clean(p.info?.imageUrl, 500), observed_at: observedAt, thin: !liquid.length, candidates: cands.length,
+      image_url: clean(p.info?.imageUrl, 500), observed_at: observedAt, thin: pick.chosen.liq < minLiquidity, candidates: cands.length,
+      switched_from: pick.switchedFrom, switch_reason: pick.reason,
     };
     out.push(withConsistency(row, { minLiquidity }));
   }
@@ -82,11 +101,11 @@ export function withConsistency(row, { supply, minLiquidity = MIN_LIQUIDITY_USD 
   return { ...row, consistency: c.consistency, consistency_note: [c.note, row.thin ? `thin pool (under $${minLiquidity} liquidity)` : null].filter(Boolean).join('; ') || null };
 }
 
-/** Live provider: batches of 30 mints, one request each, with a spacing floor to stay well under the documented limit. */
+/** Live provider: batches of 30 mints (pinned: Map mint -> pair kept from earlier refreshes), one request each, with a spacing floor to stay well under the documented limit. */
 export function dexProvider({ fetchImpl = fetch, gapMs = Number(process.env.DEX_GAP_MS || 400) } = {}) {
   return {
     name: 'dexscreener',
-    async quote(mints) {
+    async quote(mints, { pinned } = {}) {
       const quotes = [], errors = [];
       for (let i = 0; i < mints.length; i += 30) {
         const batch = mints.slice(i, i + 30);
@@ -96,7 +115,7 @@ export function dexProvider({ fetchImpl = fetch, gapMs = Number(process.env.DEX_
           const r = await fetchImpl(`${BASE}/tokens/v1/solana/${batch.join(',')}`, { signal: ctl.signal, headers: { accept: 'application/json' }, redirect: 'error' });
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           const text = await r.text(); if (text.length > 3_000_000) throw new Error('response too large');
-          quotes.push(...normalizeDexPairs(JSON.parse(text), new Set(batch)));
+          quotes.push(...normalizeDexPairs(JSON.parse(text), new Set(batch), { pinned }));
         } catch (e) { errors.push(`tokens/v1 (${batch.length} mints): ${e.name === 'AbortError' ? 'timeout' : e.message}`); }
         finally { clearTimeout(t); }
       }

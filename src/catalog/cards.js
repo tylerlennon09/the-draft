@@ -30,18 +30,21 @@ export function toRoomCards(roomId, coins, { at = new Date() } = {}) {
     const capType = c.market_cap_usd != null ? 'market_cap' : c.fdv_usd != null ? 'fdv' : 'none';
     const ticker = (c.symbol || c.name || 'COIN').replace(/^\$/, '').slice(0, 12).toUpperCase();
     const launchedMs = c.launched_at ? at - new Date(c.launched_at) : null;
+    // A graduate seen only at migration has no proven launch time: its age is time since graduation, and says so.
+    const ageBasis = launchedMs != null ? 'launch' : c.migrated_at ? 'graduation' : null;
+    const ageMs = launchedMs ?? (c.migrated_at ? at - new Date(c.migrated_at) : null);
     return {
       id: `c${c.mint}`, name: (c.name || ticker).slice(0, 40), ticker, source: 'pump-live', role: tpl.role, hype: tpl.hype, rank: i + 1,
       glyph: '🪙', colors: [`hsl(${h} 70% 60%)`, `hsl(${(h + 40) % 360} 60% 30%)`], homeTurf: tpl.homeTurf, ability: tpl.ability,
       lore: `Live Pump.fun coin. Gameplay traits are on loan from the ${tpl.ticker} preview archetype and do not come from price.`,
       // Old fields kept so existing screens still render; holders are never invented.
-      stats: { cap: usd(capType === 'fdv' ? c.fdv_usd : c.market_cap_usd) ?? 'n/a', holders: null, age: ageText(launchedMs ?? (c.migrated_at ? at - new Date(c.migrated_at) : null)), change: c.change_h24_pct != null ? `${Number(c.change_h24_pct) > 0 ? '+' : ''}${Number(c.change_h24_pct).toFixed(1)}%` : 'n/a' },
+      stats: { cap: usd(capType === 'fdv' ? c.fdv_usd : c.market_cap_usd) ?? 'n/a', holders: null, age: ageBasis === 'graduation' ? `${ageText(ageMs)} since graduation` : ageText(ageMs), change: c.change_h24_pct != null ? `${Number(c.change_h24_pct) > 0 ? '+' : ''}${Number(c.change_h24_pct).toFixed(1)}%` : 'n/a' },
       live: {
         mint: c.mint, chain: 'solana', phase: c.phase, launchedAt: c.launched_at, migratedAt: c.migrated_at ?? null,
         originSignature: c.origin_signature, migrationSignature: c.migration_signature ?? null,
         priceUsd: c.price_usd, marketCapUsd: c.market_cap_usd, fdvUsd: c.fdv_usd, capType, supply: c.supply ?? null, liquidityUsd: c.liquidity_usd,
-        volumeH24Usd: c.volume_h24_usd, changeH24Pct: c.change_h24_pct, quoteSource: c.quote_source, quoteId: c.quote_id != null ? Number(c.quote_id) : null,
-        quotedAt: c.quoted_at instanceof Date ? c.quoted_at.toISOString() : c.quoted_at, pairAddress: c.pair_address, dexId: c.dex_id, quoteSymbol: c.quote_symbol,
+        volumeH24Usd: c.volume_h24_usd, changeH24Pct: c.change_h24_pct, quoteSource: c.quote_source, ageBasis,
+        quotedAt: c.quoted_at instanceof Date ? c.quoted_at.toISOString() : c.quoted_at, pairAddress: c.pair_address, dexId: c.dex_id, quoteSymbol: c.quote_symbol, poolSwitches: Number(c.pool_switches ?? 0),
         artSha256: c.art_status === 'cached' ? c.art_sha256 : null, artOrigin: c.art_status === 'cached' ? c.art_origin : null, artStatus: c.art_status ?? 'pending',
         links: {
           dex: c.quote_url ?? `https://dexscreener.com/solana/${c.pair_address}`,
