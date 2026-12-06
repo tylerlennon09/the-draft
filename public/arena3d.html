@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay Run · 3D round prototype</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #14161a; color: #ece7dc; font: 14px/1.35 system-ui, sans-serif; overflow: hidden; }
+  #c { display: block; width: 100vw; height: 100vh; }
+  .hud { position: fixed; left: 0; right: 0; top: 0; display: flex; gap: 10px; justify-content: center; padding: 10px; pointer-events: none; }
+  .pill { background: rgba(20,22,26,.86); border: 1px solid #3a3f47; border-radius: 10px; padding: 6px 12px; }
+  .pill b { font-size: 18px; }
+  #time b { color: #f2b84b; }
+  #relay b { color: #6ee7b7; }
+  .side { position: fixed; left: 10px; bottom: 10px; width: 300px; background: rgba(20,22,26,.9); border: 1px solid #3a3f47; border-radius: 12px; padding: 10px; }
+  .side h3 { margin: 0 0 6px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #9aa3ad; }
+  .unit { display: flex; justify-content: space-between; padding: 3px 6px; border-radius: 6px; cursor: pointer; }
+  .unit.sel { background: #26405e; }
+  .unit.out { opacity: .4; text-decoration: line-through; cursor: default; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  button { background: #2a2f36; color: #ece7dc; border: 1px solid #485059; border-radius: 8px; padding: 7px 8px; cursor: pointer; font: inherit; }
+  button:hover { background: #343b44; }
+  .help { margin-top: 8px; color: #9aa3ad; font-size: 12px; }
+  #log { position: fixed; right: 10px; bottom: 10px; width: 260px; max-height: 40vh; overflow: hidden; background: rgba(20,22,26,.86); border: 1px solid #3a3f47; border-radius: 12px; padding: 8px 10px; font-size: 12px; color: #c9c3b8; }
+  #result { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(10,11,13,.6); }
+  #result .box { background: #1c1f24; border: 1px solid #485059; border-radius: 14px; padding: 22px 28px; text-align: center; }
+  #result h2 { margin: 0 0 6px; font-size: 28px; }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud">
+  <div class="pill" id="time">Time <b>90</b></div>
+  <div class="pill" id="relay">Relay <b>Available</b></div>
+  <div class="pill" id="count">Attack <b>5</b> · Defend <b>5</b></div>
+</div>
+<div class="side">
+  <h3>Your attack squad (blue)</h3>
+  <div id="roster"></div>
+  <div class="btns">
+    <button data-o="relay">Selected: get Relay</button>
+    <button data-o="all">Select all</button>
+    <button data-o="A">Selected: push Terminal A</button>
+    <button data-o="B">Selected: push Terminal B</button>
+    <button data-o="hold">Selected: hold</button>
+    <button data-o="restart">Restart round</button>
+  </div>
+  <div class="help">Click a unit (or keys 1–5, A = all) to select. Click the ground to move there. Click a terminal or the Relay to order an objective. Carry the Relay onto a terminal and hold for 4 s to upload. A defender standing on the pad pauses the upload. Tagged units are out for the round.</div>
+</div>
+<div id="log"></div>
+<div id="result"><div class="box"><h2 id="rtitle"></h2><div id="rwhy"></div><p><button id="again">Play again</button></div></div>
+<script type="module">
+import * as THREE from 'three';
+
+// ---------- map ----------
+const W = 40, H = 28; // world x in [-20,20], z in [-14,14], 1 cell = 1 unit
+const covers = [ // [x, z, w, d, h]
+  [-4, -6, 2, 6, 1.6], [-4, 6, 2, 6, 1.6], [3, 0, 3, 3, 2.2], [8, -10, 6, 1.5, 1.6], [8, 10, 6, 1.5, 1.6],
+  [10, -3, 1.5, 4, 1.6], [10, 4, 1.5, 3, 1.6], [-11, -10, 4, 1.5, 1.2], [-11, 10, 4, 1.5, 1.2], [14, 0, 2, 4, 2.4],
+];
+const TERM = { A: new THREE.Vector3(16, 0, -8), B: new THREE.Vector3(16, 0, 8) };
+const RELAY_HOME = new THREE.Vector3(-15, 0, 0);
+const UPLOAD_S = 4, ROUND_S = 90, PAD_R = 1.8;
+
+const blocked = new Uint8Array(W * H), solid = new Uint8Array(W * H);
+const cell = (x, z) => [Math.floor(x + W / 2), Math.floor(z + H / 2)];
+for (const [x, z, w, d] of covers) for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) {
+  const cx = i - W / 2 + .5, cz = j - H / 2 + .5;
+  if (Math.abs(cx - x) < w / 2 + .6 && Math.abs(cz - z) < d / 2 + .6) blocked[j * W + i] = 1;
+  if (Math.abs(cx - x) < w / 2 && Math.abs(cz - z) < d / 2) solid[j * W + i] = 1;
+}
+const free = (i, j) => i >= 0 && j >= 0 && i < W && j < H && !blocked[j * W + i];
+
+function path(from, to) { // A* on the grid, 8 directions
+  let [si, sj] = cell(from.x, from.z), [gi, gj] = cell(to.x, to.z);
+  if (!free(gi, gj)) { let best = null, bd = 1e9; for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) if (free(i, j)) { const d = (i - gi) ** 2 + (j - gj) ** 2; if (d < bd) { bd = d; best = [i, j]; } } [gi, gj] = best; }
+  const key = (i, j) => j * W + i, g = new Map([[key(si, sj), 0]]), came = new Map(), open = [[0, si, sj]], seen = new Set();
+  while (open.length) {
+    open.sort((a, b) => a[0] - b[0]); const [, i, j] = open.shift(); const k = key(i, j);
+    if (seen.has(k)) continue; seen.add(k);
+    if (i === gi && j === gj) { const out = []; let c = k; while (c !== undefined) { out.push(new THREE.Vector3(c % W - W / 2 + .5, 0, Math.floor(c / W) - H / 2 + .5)); c = came.get(c); } out.reverse(); out[out.length - 1] = to.clone(); return out.slice(1); }
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      if (!di && !dj) continue; const ni = i + di, nj = j + dj;
+      if (!free(ni, nj) || (di && dj && (!free(i + di, j) || !free(i, j + dj)))) continue;
+      const nk = key(ni, nj), ng = g.get(k) + (di && dj ? 1.414 : 1);
+      if (ng < (g.get(nk) ?? 1e9)) { g.set(nk, ng); came.set(nk, k); const h = Math.max(Math.abs(ni - gi), Math.abs(nj - gj)) + .414 * Math.min(Math.abs(ni - gi), Math.abs(nj - gj)); open.push([ng + h, ni, nj]); }
+    }
+  }
+  return [to.clone()];
+}
+function sight(a, b) { const n = Math.ceil(a.distanceTo(b) * 3); for (let s = 1; s < n; s++) { const p = a.clone().lerp(b, s / n); const [i, j] = cell(p.x, p.z); if (solid[j * W + i]) return false; } return true; }
+
+// ---------- scene ----------
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x14161a);
+const camera = new THREE.PerspectiveCamera(45, 1, .1, 200); camera.position.set(0, 34, 22); camera.lookAt(0, 0, 1);
+scene.add(new THREE.HemisphereLight(0xdfe7ff, 0x30281f, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-10, 30, 12); sun.castShadow = true;
+Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 20, bottom: -20 }); sun.shadow.mapSize.set(2048, 2048); scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ color: 0x2b2f35 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const grid = new THREE.GridHelper(40, 40, 0x3a4048, 0x33383f); grid.scale.z = H / W; grid.position.y = .01; scene.add(grid);
+const coverMat = new THREE.MeshStandardMaterial({ color: 0x6b7280 });
+for (const [x, z, w, d, h] of covers) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), coverMat); m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m); }
+const wallMat = new THREE.MeshStandardMaterial({ color: 0x3d434b });
+for (const [x, z, w, d] of [[0, -14.25, 40.5, .5], [0, 14.25, 40.5, .5], [-20.25, 0, .5, 28.5], [20.25, 0, .5, 28.5]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, .8, d), wallMat); m.position.set(x, .4, z); scene.add(m); }
+
+function label(text, color = '#ece7dc') {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+  g.font = 'bold 34px system-ui'; g.textAlign = 'center'; g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(0, 8, 256, 48); g.fillStyle = color; g.fillText(text, 128, 44);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); s.scale.set(3.2, .8, 1); return s;
+}
+const pads = {};
+for (const [k, p] of Object.entries(TERM)) {
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(PAD_R, PAD_R, .1, 32), new THREE.MeshStandardMaterial({ color: 0x1f6f5c, emissive: 0x0b3a30 }));
+  pad.position.copy(p).setY(.05); pad.userData.term = k; scene.add(pad);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(.6, 1.8, .6), new THREE.MeshStandardMaterial({ color: 0x6ee7b7, emissive: 0x135e48 })); post.position.copy(p).setY(.9); post.userData.term = k; scene.add(post);
+  const l = label(`Terminal ${k}`, '#6ee7b7'); l.position.copy(p).setY(2.8); scene.add(l);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(PAD_R + .1, PAD_R + .45, 48, 1, 0, .001), new THREE.MeshBasicMaterial({ color: 0xf2b84b, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.copy(p).setY(.12); scene.add(ring); pads[k] = { pad, post, ring };
+}
+const relayMesh = new THREE.Mesh(new THREE.OctahedronGeometry(.55), new THREE.MeshStandardMaterial({ color: 0xf2b84b, emissive: 0x7a4f00 }));
+relayMesh.castShadow = true; scene.add(relayMesh);
+const relayBeam = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, 6, 8), new THREE.MeshBasicMaterial({ color: 0xf2b84b, transparent: true, opacity: .45 })); scene.add(relayBeam);
+
+// ---------- roster (test units: simple roles, no real coins yet) ----------
+const ATK = [
+  { name: 'Runner', speed: 5.2, range: 6, acc: .38 }, { name: 'Scout', speed: 4.6, range: 8, acc: .45 },
+  { name: 'Anchor', speed: 3.6, range: 7, acc: .5, armor: 1 }, { name: 'Striker', speed: 4.2, range: 9, acc: .58 },
+  { name: 'Wall', speed: 3.4, range: 6, acc: .42, armor: 1 },
+];
+const DEF = [
+  { name: 'Guard', speed: 4.0, range: 8, acc: .5 }, { name: 'Sniper', speed: 3.6, range: 11, acc: .5 },
+  { name: 'Brute', speed: 3.6, range: 6, acc: .45, armor: 1 }, { name: 'Hunter', speed: 4.8, range: 7, acc: .45 },
+  { name: 'Lookout', speed: 4.2, range: 9, acc: .48 },
+];
+let units = [], relay, clock, over, selected = new Set(), logLines = [], tAI = 0;
+const unitGeo = new THREE.CylinderGeometry(.5, .6, 1.3, 20), ringGeo = new THREE.RingGeometry(.75, .95, 32);
+
+function log(s) { logLines.unshift(`${(ROUND_S - clock).toFixed(0).padStart(2, '0')}s  ${s}`); logLines = logLines.slice(0, 12); document.getElementById('log').innerHTML = logLines.join('<br>'); }
+
+function reset() {
+  for (const u of units) scene.remove(u.group);
+  units = []; selected.clear(); over = null; clock = ROUND_S; logLines = [];
+  document.getElementById('result').style.display = 'none';
+  const mk = (spec, team, i, pos) => {
+    const color = team === 'atk' ? 0x5b8def : 0xe0a050;
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(unitGeo, new THREE.MeshStandardMaterial({ color })); body.position.y = .65; body.castShadow = true;
+    const head = new THREE.Mesh(new THREE.ConeGeometry(.35, .5, 12), new THREE.MeshStandardMaterial({ color: 0xece7dc })); head.position.set(0, 1.5, 0);
+    const sel = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x6ee7b7, side: THREE.DoubleSide })); sel.rotation.x = -Math.PI / 2; sel.position.y = .05; sel.visible = false;
+    const tag = label(team === 'atk' ? `${i + 1} ${spec.name}` : spec.name, team === 'atk' ? '#9cc0ff' : '#f2c58a'); tag.position.y = 2.4;
+    group.add(body, head, sel, tag); group.position.copy(pos); scene.add(group);
+    const u = { ...spec, team, i, id: `${team}${i}`, group, body, sel, tag, hp: 1 + (spec.armor || 0), out: false, route: [], cd: Math.random(), order: 'hold', target: null };
+    body.userData.unit = u; head.userData.unit = u; units.push(u); return u;
+  };
+  ATK.forEach((s, i) => mk(s, 'atk', i, new THREE.Vector3(-17, 0, -4 + i * 2)));
+  const defPos = [[14, -11], [17, -5], [14, 11], [17, 5], [6, 0]];
+  DEF.forEach((s, i) => mk(s, 'def', i, new THREE.Vector3(...[defPos[i][0], 0, defPos[i][1]])));
+  relay = { pos: RELAY_HOME.clone(), carrier: null, state: 'Available', upload: 0, term: null };
+  log('Round start. Attackers: bring the Relay to a terminal.');
+  renderRoster(); select([0]);
+}
+
+function renderRoster() {
+  document.getElementById('roster').innerHTML = units.filter((u) => u.team === 'atk').map((u) =>
+    `<div class="unit ${selected.has(u) ? 'sel' : ''} ${u.out ? 'out' : ''}" data-i="${u.i}"><span>${u.i + 1}. ${u.name}${relay?.carrier === u ? ' · carrying Relay' : ''}</span><span>${u.out ? 'tagged out' : u.order}</span></div>`).join('');
+}
+function select(idx) { selected = new Set(idx.map((i) => units[i]).filter((u) => u && !u.out)); for (const u of units) u.sel.visible = selected.has(u); renderRoster(); }
+
+function order(u, kind, point) {
+  if (u.out) return; u.order = kind; u.target = point?.clone() ?? null;
+  if (point) u.route = path(u.group.position, point);
+}
+function orderSelected(kind, point) {
+  const list = [...selected]; if (!list.length) return;
+  list.forEach((u, n) => { // spread a group order so units do not stack
+    const off = list.length > 1 ? new THREE.Vector3(((n % 3) - 1) * 1.6, 0, (Math.floor(n / 3) - .5) * 1.6) : new THREE.Vector3();
+    order(u, kind, point.clone().add(kind === 'relay' || relay.carrier === u ? new THREE.Vector3() : off));
+  });
+  log(`Order: ${list.map((u) => u.name).join(', ')} → ${kind === 'move' ? 'move' : kind === 'relay' ? 'get the Relay' : `Terminal ${kind}`}`);
+  renderRoster();
+}
+
+// ---------- input ----------
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+canvas.addEventListener('pointerdown', (e) => {
+  if (over) return;
+  mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects([...units.flatMap((u) => [u.body]), relayMesh, ...Object.values(pads).flatMap((p) => [p.pad, p.post]), ground])[0];
+  if (!hit) return; const o = hit.object;
+  if (o.userData.unit) { const u = o.userData.unit; if (u.team === 'atk' && !u.out) { if (e.shiftKey) selected.add(u); else selected = new Set([u]); for (const x of units) x.sel.visible = selected.has(x); renderRoster(); } return; }
+  if (o === relayMesh) return orderSelected('relay', relay.pos);
+  if (o.userData.term) return orderSelected(o.userData.term, TERM[o.userData.term]);
+  orderSelected('move', hit.point.setY(0));
+});
+addEventListener('keydown', (e) => {
+  if (/^[1-5]$/.test(e.key)) select([Number(e.key) - 1]);
+  if (e.key.toLowerCase() === 'a') select([0, 1, 2, 3, 4]);
+});
+document.querySelector('.btns').addEventListener('click', (e) => {
+  const o = e.target.dataset?.o; if (!o) return;
+  if (o === 'all') select([0, 1, 2, 3, 4]);
+  else if (o === 'restart') reset();
+  else if (o === 'relay') orderSelected('relay', relay.pos);
+  else if (o === 'hold') { for (const u of selected) { u.order = 'hold'; u.route = []; } renderRoster(); }
+  else orderSelected(o, TERM[o]);
+});
+document.getElementById('roster').addEventListener('click', (e) => { const d = e.target.closest('.unit'); if (d) select([Number(d.dataset.i)]); });
+document.getElementById('again').onclick = reset;
+
+// ---------- bot defenders ----------
+function botThink() {
+  const defs = units.filter((u) => u.team === 'def' && !u.out);
+  const atks = units.filter((u) => u.team === 'atk' && !u.out);
+  let threat = relay.carrier ? relay.carrier.group.position : relay.state === 'Dropped' ? relay.pos : null;
+  const near = threat ? (threat.distanceTo(TERM.A) < threat.distanceTo(TERM.B) ? 'A' : 'B') : null;
+  defs.forEach((d, n) => {
+    let goal;
+    if (relay.state === 'Uploading') goal = TERM[relay.term]; // contest the pad
+    else if (threat && threat.x > -2) goal = n < 3 ? threat : TERM[near]; // converge on the carrier, keep two on the near pad
+    else goal = [TERM.A, TERM.A, TERM.B, TERM.B, new THREE.Vector3(5, 0, 0)][d.i].clone().add(new THREE.Vector3(-2, 0, (d.i % 2 ? 1.5 : -1.5)));
+    if (!d.goal || d.goal.distanceTo(goal) > 1.5) { d.goal = goal.clone(); d.route = path(d.group.position, goal); d.order = 'bot'; }
+  });
+  void atks;
+}
+
+// ---------- simulation ----------
+function step(dt) {
+  if (over) return;
+  clock -= dt;
+  tAI -= dt; if (tAI <= 0) { botThink(); tAI = .5; }
+  for (const u of units) {
+    if (u.out) continue;
+    if (u.order === 'relay' && !relay.carrier && u.target && u.target.distanceTo(relay.pos) > .5) { u.target = relay.pos.clone(); u.route = path(u.group.position, relay.pos); }
+    const p = u.group.position, nx = u.route[0];
+    if (nx) {
+      const v = nx.clone().sub(p); const d = v.length(), s = u.speed * dt * (relay.carrier === u ? .85 : 1);
+      if (d <= s) { p.copy(nx); u.route.shift(); } else { p.add(v.multiplyScalar(s / d)); u.group.rotation.y = Math.atan2(v.x, v.z); }
+      u.group.position.y = Math.abs(Math.sin(performance.now() / 90 + u.i)) * .08;
+    } else u.group.position.y = 0;
+    // pick up / carry the Relay
+    if (u.team === 'atk' && !relay.carrier && relay.state !== 'Complete' && p.distanceTo(relay.pos) < 1) { relay.carrier = u; relay.state = 'Carried'; log(`${u.name} picks up the Relay.`); renderRoster(); }
+  }
+  // tags: each active unit shoots the nearest visible enemy in range on a cooldown
+  for (const u of units) {
+    if (u.out) continue; u.cd -= dt; if (u.cd > 0) continue;
+    const foes = units.filter((f) => f.team !== u.team && !f.out && f.group.position.distanceTo(u.group.position) <= u.range && sight(u.group.position, f.group.position));
+    if (!foes.length) continue;
+    foes.sort((a, b) => (relay.carrier === b) - (relay.carrier === a) || a.group.position.distanceTo(u.group.position) - b.group.position.distanceTo(u.group.position));
+    const f = foes[0]; u.cd = 1; tracer(u.group.position, f.group.position, u.team);
+    if (Math.random() < u.acc) { f.hp--; if (f.hp <= 0) tagOut(f, u); }
+  }
+  // relay state, upload and interrupts
+  if (relay.carrier) relay.pos.copy(relay.carrier.group.position);
+  const onPad = relay.carrier && Object.entries(TERM).find(([, t]) => t.distanceTo(relay.pos) < PAD_R);
+  if (onPad) {
+    const [k, t] = onPad; const contested = units.some((d) => d.team === 'def' && !d.out && d.group.position.distanceTo(t) < PAD_R + .4);
+    if (relay.term !== k) { relay.term = k; log(`Upload started at Terminal ${k}.`); }
+    if (contested) { if (relay.state !== 'Interrupted') log(`Defender on the pad: upload interrupted.`); relay.state = 'Interrupted'; }
+    else { relay.state = 'Uploading'; relay.upload += dt / UPLOAD_S; }
+    if (relay.upload >= 1) return end('atk', `Relay uploaded at Terminal ${k} by ${relay.carrier.name}.`);
+  } else if (relay.carrier) { relay.state = 'Carried'; relay.term = null; }
+  for (const [k, p] of Object.entries(pads)) { const on = relay.term === k; p.ring.geometry.dispose(); p.ring.geometry = new THREE.RingGeometry(PAD_R + .1, PAD_R + .45, 48, 1, 0, Math.max(.001, (on ? relay.upload : 0) * Math.PI * 2)); }
+  const alive = (t) => units.filter((u) => u.team === t && !u.out).length;
+  if (!alive('atk')) return end('def', 'Every attacker was tagged out.');
+  if (!alive('def')) return end('atk', 'Every defender was tagged out.');
+  if (clock <= 0) return end('def', 'Time ran out before the upload finished.');
+}
+function tagOut(f, by) {
+  f.out = true; f.route = []; f.body.material.color.set(0x44484f); f.group.rotation.z = Math.PI / 2.4; f.group.position.y = -.2; f.sel.visible = false; selected.delete(f);
+  log(`${by.name} tags out ${f.team === 'atk' ? 'your ' : ''}${f.name}.`);
+  if (relay.carrier === f) { relay.carrier = null; relay.state = 'Dropped'; relay.term = null; relay.pos.setY(0); log(`Relay dropped at (${relay.pos.x.toFixed(0)}, ${relay.pos.z.toFixed(0)}).`); }
+  renderRoster();
+}
+const tracers = [];
+function tracer(a, b, team) {
+  const g = new THREE.BufferGeometry().setFromPoints([a.clone().setY(1), b.clone().setY(1)]);
+  const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: team === 'atk' ? 0x9cc0ff : 0xf2c58a, transparent: true })); scene.add(l); tracers.push({ l, t: .15 });
+}
+function end(winner, why) {
+  over = { winner, why }; relay.state = winner === 'atk' && why.startsWith('Relay') ? 'Complete' : relay.state; log(why);
+  document.getElementById('rtitle').textContent = winner === 'atk' ? 'Attack wins the round' : 'Defense wins the round';
+  document.getElementById('rwhy').textContent = why; document.getElementById('result').style.display = 'flex';
+}
+
+// ---------- loop ----------
+function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; step(dt);
+  relayMesh.position.copy(relay.pos).setY(relay.carrier ? 2.3 : .7 + Math.sin(now / 300) * .15); relayMesh.rotation.y += dt * 2;
+  relayBeam.position.copy(relay.pos).setY(3); relayBeam.visible = relay.state !== 'Complete';
+  for (let i = tracers.length - 1; i >= 0; i--) { const t = tracers[i]; t.t -= dt; t.l.material.opacity = t.t / .15; if (t.t <= 0) { scene.remove(t.l); t.l.geometry.dispose(); tracers.splice(i, 1); } }
+  document.querySelector('#time b').textContent = Math.max(0, Math.ceil(clock));
+  document.querySelector('#relay b').textContent = relay.state === 'Uploading' ? `Uploading ${Math.round(relay.upload * 100)}% (${relay.term})`
+    : relay.state === 'Carried' ? `Carried by ${relay.carrier.name}` : relay.state === 'Interrupted' ? `Interrupted at ${relay.term} (${Math.round(relay.upload * 100)}%)` : relay.state;
+  document.querySelector('#count').innerHTML = `Attack <b>${units.filter((u) => u.team === 'atk' && !u.out).length}</b> · Defend <b>${units.filter((u) => u.team === 'def' && !u.out).length}</b>`;
+  renderer.render(scene, camera); requestAnimationFrame(frame);
+}
+reset(); requestAnimationFrame(frame);
+window.__game = { get units() { return units; }, get relay() { return relay; }, get over() { return over; }, select, orderSelected, TERM };
+</script>
+</body>
+</html>
