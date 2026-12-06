@@ -25,19 +25,19 @@ document.addEventListener('visibilitychange', () => { S.flushGen++; settle(); })
 // ---------------- coin art (procedural, original) ----------------
 let uid = 0;
 function coin(c) {
-  const g = `cg${++uid}`, [c1, c2] = c.colors;
+  const g = `cg${++uid}`, [c1, c2] = c.art ? ['#49574c', '#202621'] : c.colors;
   const ticks = Array.from({ length: 28 }, (_, i) => { const a = (i / 28) * Math.PI * 2; return `<line x1="${(50 + Math.cos(a) * 44.5).toFixed(1)}" y1="${(50 + Math.sin(a) * 44.5).toFixed(1)}" x2="${(50 + Math.cos(a) * 47).toFixed(1)}" y2="${(50 + Math.sin(a) * 47).toFixed(1)}"/>`; }).join('');
   return `<svg viewBox="0 0 100 100" aria-hidden="true"><defs>
 <radialGradient id="${g}a" cx=".34" cy=".28" r=".85"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".22" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></radialGradient>
-<linearGradient id="${g}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".45" stop-color="#d49a2a"/><stop offset=".7" stop-color="#8a5a12"/><stop offset="1" stop-color="#ffe7a0"/></linearGradient></defs>
-<circle cx="50" cy="50" r="49" fill="url(#${g}b)"/><g stroke="#5a3a08" stroke-width="1.2" opacity=".55">${ticks}</g>
+<linearGradient id="${g}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a7ada3"/><stop offset=".45" stop-color="#6c786e"/><stop offset=".7" stop-color="#353e36"/><stop offset="1" stop-color="#829086"/></linearGradient></defs>
+<circle cx="50" cy="50" r="49" fill="url(#${g}b)"/><g stroke="#303a33" stroke-width="1.2" opacity=".55">${ticks}</g>
 <circle cx="50" cy="50" r="41.5" fill="url(#${g}a)" stroke="rgba(0,0,0,.4)" stroke-width="1.6"/>
 <circle cx="50" cy="50" r="35" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1" stroke-dasharray="2 3"/>
 ${c.art ? `<clipPath id="${g}c"><circle cx="50" cy="50" r="40.5"/></clipPath><image href="${esc(c.art)}" x="9.5" y="9.5" width="81" height="81" preserveAspectRatio="xMidYMid slice" clip-path="url(#${g}c)"/>`
     : `<text x="50" y="63" font-size="36" text-anchor="middle" font-family="Segoe UI Emoji,Apple Color Emoji,Noto Color Emoji,sans-serif">${c.glyph}</text>`}
 <path d="M22 36 A30 30 0 0 1 58 16 A34 26 0 0 0 22 36Z" fill="#fff" opacity=".35"/></svg>`;
 }
-const houseCoin = () => coin({ colors: ['#ff3dbb', '#7b2bff'], glyph: '🎙️' });
+const houseCoin = () => coin({ colors: ['#a7d9b5', '#3a5140'], glyph: '🎙️' });
 
 // ---------------- helpers ----------------
 const now = () => Date.now() + S.offset;
@@ -262,7 +262,7 @@ function renderRails() {
     const slots = Array.from({ length: 5 }, (_, i) => {
       const p = mine[i]; if (!p) return `<div class="slot">${i + 1}</div>`;
       const c = cardOf(p.cardId); const fresh = !S.railFresh.has(p.n); S.railFresh.add(p.n);
-      return `<div class="slot filled ${fresh ? 'fresh' : ''}" style="--cc:${c.colors[0]}"><span class="pk">#${p.n}${p.auto ? '·A' : ''}</span>${coin(c)}<b>${esc(c.ticker)}</b></div>`;
+      return `<div class="slot filled ${fresh ? 'fresh' : ''}"><span class="pk">#${p.n}${p.auto ? '·A' : ''}</span>${coin(c)}<b>${esc(c.ticker)}</b></div>`;
     }).join('');
     return `<div class="rail p${side}"><h4>${esc(s.seats[side]?.name ?? 'Open seat')}${s.side === side ? ' · you' : ''}<small>${mine.length}/5</small></h4><div class="slots">${slots}</div></div>`;
   }).join('');
@@ -273,7 +273,7 @@ function renderBoard() {
   const taken = new Map(s.picks.map((p) => [p.cardId, p]));
   board.innerHTML = s.pool.cards.map((c) => {
     const p = taken.get(c.id);
-    return `<button class="tile ${p ? 'taken' : ''}" data-id="${c.id}" style="--cc:${c.colors[0]}" ${p ? 'aria-disabled="true"' : ''} type="button">
+    return `<button class="tile ${p ? 'taken' : ''}" data-id="${c.id}" ${p ? 'aria-disabled="true"' : ''} type="button">
       ${coin(c)}<span class="tk">${esc(c.ticker)}</span><span class="nm">${esc(c.role)} · Hype ${c.hype}</span>
       <span class="ab"><b>${esc(c.ability.name)}</b> ${esc(fit(c))}</span>
       ${p ? `<span class="stamp s${p.side}">${esc(nameOf(p.side).slice(0, 8))} #${p.n}</span>` : ''}</button>`;
@@ -283,7 +283,7 @@ $('#board').addEventListener('click', (e) => { const b = e.target.closest('.tile
 
 function openSheet(id) {
   const c = cardOf(id); S.sheetCard = id;
-  $('#sheet-body').innerHTML = `<div class="sd-top">${coin(c)}<div><span class="rv-ribbon" style="--side:${c.colors[0]}">${esc(c.role)} · Hype ${c.hype}</span><h3>${esc(c.ticker)}</h3><div class="muted">${esc(c.name)} · home turf ${locName(c.homeTurf)}</div></div></div>
+  $('#sheet-body').innerHTML = `<div class="sd-top">${coin(c)}<div><span class="rv-ribbon">${esc(c.role)} · Hype ${c.hype}</span><h3>${esc(c.ticker)}</h3><div class="muted">${esc(c.name)} · home turf ${locName(c.homeTurf)}</div></div></div>
     <div class="sd-ab"><b>${esc(c.ability.name)}</b> — ${esc(c.ability.text)}</div>
     <p class="sd-lore">${esc(c.lore)}</p>
     ${c.live ? `<div class="sd-stats"><div><b>${esc(c.stats.price)}</b><small>Price</small></div><div><b>${esc(c.stats.cap)}</b><small>Mkt cap</small></div><div><b>${esc(c.stats.liquidity)}</b><small>Liquidity</small></div><div><b>${esc(c.stats.change)}</b><small>24h</small></div></div>
@@ -315,7 +315,6 @@ $('#copy-invite').onclick = async () => {
 
 // ---------------- stage ----------------
 function setLed(k, t, s) { $('#led-k').textContent = k; $('#led-t').textContent = t; $('#led-s').textContent = s; }
-function setColors(c) { for (const el of [$('#stage'), $('#reveal-float')]) { el.style.setProperty('--c1', c.colors[0]); el.style.setProperty('--c2', c.colors[1]); } }
 function cut(cls) { $('#camera').className = `camera ${cls}`; const f = $('#flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
 function renderScreens() {
   const s = S.s;
@@ -355,7 +354,7 @@ const stageOffscreen = () => { const r = $('#stage').getBoundingClientRect(); re
 async function playReveal(p, hurry) {
   const c = cardOf(p.cardId); if (!c) return;
   const who = nameOf(p.side), k = hurry ? 0.35 : 1;
-  setColors(c); $('#stage').classList.add('hot');
+  $('#stage').classList.add('hot');
   cut(`cam-s${p.side}`); setLed(`PICK #${p.n}${p.auto ? ' · AUTO' : ''}`, 'THE PICK IS IN', `${who}${p.auto ? ' (clock expired)' : ''}`);
   await sleep(450 * k);
   cut('cam-podium'); $('#podium-coin').innerHTML = coin(c); S.podiumKey = c.id;
@@ -380,7 +379,7 @@ async function showFives(fast) {
   const d = fast ? 30 : 280;
   for (const side of [0, 1]) {
     const row = $(`#fives${side}`); row.dataset.name = `${s.seats[side].name}${s.side === side ? ' (you)' : ''}`;
-    row.innerHTML = s.lineups[side].map((c) => `<div class="fc" style="--cc:${c.colors[0]}">${coin(c)}<b>${esc(c.ticker)}</b><small>Pick #${c.pickNo} · ${esc(c.role)}</small><div class="ab">${esc(c.ability.name)}</div><div class="ed">${esc(c.edition)}</div></div>`).join('');
+    row.innerHTML = s.lineups[side].map((c) => `<div class="fc">${coin(c)}<b>${esc(c.ticker)}</b><small>Pick #${c.pickNo} · ${esc(c.role)}</small><div class="ab">${esc(c.ability.name)}</div><div class="ed">${esc(c.edition)}</div></div>`).join('');
   }
   $('#enter-arena').hidden = !fast;          // the entry button is never hidden behind a slow animation for long
   for (const side of [0, 1]) {
@@ -453,7 +452,7 @@ function zoneState(z) {
   return 'settled';
 }
 
-function miniCard(c, extra = '', cls = '') { return `<div class="mini ${cls}" style="--cc:${c.colors[0]}">${coin(c)}<b>${esc(c.ticker)}</b>${extra}</div>`; }
+function miniCard(c, extra = '', cls = '') { return `<div class="mini ${cls}">${coin(c)}<b>${esc(c.ticker)}</b>${extra}</div>`; }
 
 function renderArena() {
   const s = S.s, m = s.match; if (!m || !S.inArena) return;
@@ -565,7 +564,7 @@ function renderDock(canPick) {
   const usedEx = (id) => m.log.findIndex((e) => e.commits[me].cardId === id) + 1;
   const hand = s.lineups[me].map((c) => {
     const u = used.has(c.id);
-    return `<button class="hc ${S.sel.card === c.id && canPick ? 'sel' : ''} ${u ? 'used' : ''}" data-card="${c.id}" style="--cc:${c.colors[0]}" ${!canPick || u ? 'disabled' : ''} type="button">${coin(c)}<b>${esc(c.ticker)}</b><small>${u ? `Played · ex ${usedEx(c.id)}` : esc(fit(c))}</small></button>`;
+    return `<button class="hc ${S.sel.card === c.id && canPick ? 'sel' : ''} ${u ? 'used' : ''}" data-card="${c.id}" ${!canPick || u ? 'disabled' : ''} type="button">${coin(c)}<b>${esc(c.ticker)}</b><small>${u ? `Played · ex ${usedEx(c.id)}` : esc(fit(c))}</small></button>`;
   }).join('');
   const stances = s.stances.map((x) => `<button class="stance ${S.sel.stance === x.id ? 'on' : ''}" data-stance="${x.id}" type="button" ${canPick ? '' : 'disabled'}><b>${x.name}</b><small>${x.text}</small></button>`).join('');
   const ready = canPick && S.sel.card && S.sel.loc && S.sel.stance;
