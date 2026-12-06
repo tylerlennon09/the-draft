@@ -6,16 +6,21 @@
 <title>Relay Run · 3D round prototype</title>
 <style>
   html, body { margin: 0; height: 100%; background: #14161a; color: #ece7dc; font: 14px/1.35 system-ui, sans-serif; overflow: hidden; }
-  #c { display: block; width: 100vw; height: 100vh; }
-  .hud { position: fixed; left: 0; right: 0; top: 0; display: flex; gap: 10px; justify-content: center; padding: 10px; pointer-events: none; }
+  #c { position: fixed; top: 0; left: 350px; width: calc(100vw - 350px); height: 100vh; display: block; }
+  @media (max-width: 700px) { #c { left: 0; width: 100vw; } }
+  .hud { position: fixed; left: 350px; right: 0; top: 0; display: flex; gap: 10px; justify-content: center; padding: 10px; pointer-events: none; }
   .pill { background: rgba(20,22,26,.86); border: 1px solid #3a3f47; border-radius: 10px; padding: 6px 12px; }
   .pill b { font-size: 18px; }
   #time b { color: #f2b84b; }
   #relay b { color: #6ee7b7; }
-  .side { position: fixed; left: 10px; bottom: 10px; width: 300px; background: rgba(20,22,26,.9); border: 1px solid #3a3f47; border-radius: 12px; padding: 10px; }
+  .side { position: fixed; left: 10px; bottom: 10px; width: 330px; background: rgba(20,22,26,.9); border: 1px solid #3a3f47; border-radius: 12px; padding: 10px; }
   .side h3 { margin: 0 0 6px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #9aa3ad; }
   .unit { display: flex; justify-content: space-between; padding: 3px 6px; border-radius: 6px; cursor: pointer; }
   .unit.sel { background: #26405e; }
+  .unit .who { display: flex; align-items: center; gap: 6px; }
+  .unit img { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; border: 1px solid #5b8def; }
+  .unit small { color: #9aa3ad; }
+  .help code { color: #ece7dc; } .help a { color: #7fe3ff; }
   .unit.out { opacity: .4; text-decoration: line-through; cursor: default; }
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
   button { background: #2a2f36; color: #ece7dc; border: 1px solid #485059; border-radius: 8px; padding: 7px 8px; cursor: pointer; font: inherit; }
@@ -37,6 +42,7 @@
 </div>
 <div class="side">
   <h3>Your attack squad (blue)</h3>
+  <div id="draftnote" class="help" style="margin:0 0 6px">Test roster. Draft five in Draft Night and choose Play 3D Round to bring your coins here.</div>
   <div id="roster"></div>
   <div class="btns">
     <button data-o="relay">Selected: get Relay</button>
@@ -96,7 +102,7 @@ const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x14161a);
-const camera = new THREE.PerspectiveCamera(45, 1, .1, 200); camera.position.set(0, 34, 22); camera.lookAt(0, 0, 1);
+const camera = new THREE.PerspectiveCamera(45, 1, .1, 200); camera.position.set(0, 38, 24); camera.lookAt(0, 0, 1); // the squad panel has its own column, so the whole map stays visible
 scene.add(new THREE.HemisphereLight(0xdfe7ff, 0x30281f, 1.1));
 const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-10, 30, 12); sun.castShadow = true;
 Object.assign(sun.shadow.camera, { left: -25, right: 25, top: 20, bottom: -20 }); sun.shadow.mapSize.set(2048, 2048); scene.add(sun);
@@ -137,6 +143,14 @@ const DEF = [
   { name: 'Brute', speed: 3.6, range: 6, acc: .45, armor: 1 }, { name: 'Hunter', speed: 4.8, range: 7, acc: .45 },
   { name: 'Lookout', speed: 4.2, range: 9, acc: .48 },
 ];
+// Drafted cards bring their role; the role sets movement and tag stats (market values never do).
+const ROLE = { Threat: { speed: 4.8, range: 8, acc: .5 }, Striker: { speed: 4.4, range: 9, acc: .56 }, Bruiser: { speed: 4.0, range: 6, acc: .5, armor: 1 },
+  Anchor: { speed: 3.6, range: 7, acc: .5, armor: 1 }, Wall: { speed: 3.4, range: 6, acc: .42, armor: 1 }, Caller: { speed: 4.6, range: 8, acc: .45 },
+  Counter: { speed: 4.2, range: 8, acc: .5 }, Scrapper: { speed: 5.0, range: 6, acc: .42 } };
+const fromCard = (c) => ({ ...(ROLE[c.role] ?? { speed: 4.2, range: 7, acc: .47 }), name: c.ticker, role: c.role, art: c.art ?? null, pickNo: c.pickNo });
+let squads = { atk: ATK.map((x) => ({ ...x, role: x.name })), def: DEF.map((x) => ({ ...x, role: x.name })) }, matchInfo = null;
+const texCache = new Map(), loader = new THREE.TextureLoader();
+const artTex = (url) => { if (!texCache.has(url)) { const t = loader.load(url); t.colorSpace = THREE.SRGBColorSpace; texCache.set(url, t); } return texCache.get(url); };
 let units = [], relay, clock, over, selected = new Set(), logLines = [], tAI = 0;
 const unitGeo = new THREE.CylinderGeometry(.5, .6, 1.3, 20), ringGeo = new THREE.RingGeometry(.75, .95, 32);
 
@@ -153,13 +167,15 @@ function reset() {
     const head = new THREE.Mesh(new THREE.ConeGeometry(.35, .5, 12), new THREE.MeshStandardMaterial({ color: 0xece7dc })); head.position.set(0, 1.5, 0);
     const sel = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x6ee7b7, side: THREE.DoubleSide })); sel.rotation.x = -Math.PI / 2; sel.position.y = .05; sel.visible = false;
     const tag = label(team === 'atk' ? `${i + 1} ${spec.name}` : spec.name, team === 'atk' ? '#9cc0ff' : '#f2c58a'); tag.position.y = 2.4;
-    group.add(body, head, sel, tag); group.position.copy(pos); scene.add(group);
+    group.add(body, head, sel, tag);
+    if (spec.art) { const disc = new THREE.Mesh(new THREE.CircleGeometry(.62, 32), new THREE.MeshBasicMaterial({ map: artTex(spec.art) })); disc.rotation.x = -Math.PI / 2; disc.position.y = 1.32; group.add(disc); head.visible = false;
+      const face = new THREE.Mesh(new THREE.CircleGeometry(.42, 32), new THREE.MeshBasicMaterial({ map: artTex(spec.art) })); face.position.set(0, .75, .62); group.add(face); } group.position.copy(pos); scene.add(group);
     const u = { ...spec, team, i, id: `${team}${i}`, group, body, sel, tag, hp: 1 + (spec.armor || 0), out: false, route: [], cd: Math.random(), order: 'hold', target: null };
     body.userData.unit = u; head.userData.unit = u; units.push(u); return u;
   };
-  ATK.forEach((s, i) => mk(s, 'atk', i, new THREE.Vector3(-17, 0, -4 + i * 2)));
+  squads.atk.forEach((s, i) => mk(s, 'atk', i, new THREE.Vector3(-17, 0, -4 + i * 2)));
   const defPos = [[14, -11], [17, -5], [14, 11], [17, 5], [6, 0]];
-  DEF.forEach((s, i) => mk(s, 'def', i, new THREE.Vector3(...[defPos[i][0], 0, defPos[i][1]])));
+  squads.def.forEach((s, i) => mk(s, 'def', i, new THREE.Vector3(...[defPos[i][0], 0, defPos[i][1]])));
   relay = { pos: RELAY_HOME.clone(), carrier: null, state: 'Available', upload: 0, term: null };
   log('Round start. Attackers: bring the Relay to a terminal.');
   renderRoster(); select([0]);
@@ -167,8 +183,9 @@ function reset() {
 
 function renderRoster() {
   document.getElementById('roster').innerHTML = units.filter((u) => u.team === 'atk').map((u) =>
-    `<div class="unit ${selected.has(u) ? 'sel' : ''} ${u.out ? 'out' : ''}" data-i="${u.i}"><span>${u.i + 1}. ${u.name}${relay?.carrier === u ? ' · carrying Relay' : ''}</span><span>${u.out ? 'tagged out' : u.order}</span></div>`).join('');
+    `<div class="unit ${selected.has(u) ? 'sel' : ''} ${u.out ? 'out' : ''}" data-i="${u.i}"><span class="who">${u.i + 1}. ${u.art ? `<img src="${u.art}" alt="">` : ''}<b>${esc(u.name)}</b> <small>${esc(u.role ?? '')}</small>${relay?.carrier === u ? ' · <em>Relay</em>' : ''}</span><span>${u.out ? 'tagged out' : u.order}</span></div>`).join('');
 }
+function esc(x) { return String(x).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`); }
 function select(idx) { selected = new Set(idx.map((i) => units[i]).filter((u) => u && !u.out)); for (const u of units) u.sel.visible = selected.has(u); renderRoster(); }
 
 function order(u, kind, point) {
@@ -189,7 +206,7 @@ function orderSelected(kind, point) {
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 canvas.addEventListener('pointerdown', (e) => {
   if (over) return;
-  mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(mouse, camera);
+  const rc = canvas.getBoundingClientRect(); mouse.set(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1); ray.setFromCamera(mouse, camera);
   const hit = ray.intersectObjects([...units.flatMap((u) => [u.body]), relayMesh, ...Object.values(pads).flatMap((p) => [p.pad, p.post]), ground])[0];
   if (!hit) return; const o = hit.object;
   if (o.userData.unit) { const u = o.userData.unit; if (u.team === 'atk' && !u.out) { if (e.shiftKey) selected.add(u); else selected = new Set([u]); for (const x of units) x.sel.visible = selected.has(x); renderRoster(); } return; }
@@ -288,7 +305,12 @@ function end(winner, why) {
 }
 
 // ---------- loop ----------
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h;
+  // Pull the overhead camera back until the whole map fits the space beside the panel.
+  const vf = THREE.MathUtils.degToRad(camera.fov) / 2, hf = Math.atan(Math.tan(vf) * camera.aspect);
+  const d = Math.max(23 / Math.tan(hf), 17 / Math.tan(vf)) * 1.05;
+  const dir = new THREE.Vector3(0, .84, .54).normalize(); camera.position.copy(dir.multiplyScalar(d)).add(new THREE.Vector3(0, 0, 1)); camera.lookAt(0, 0, 1);
+  camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 // The simulation runs on its own fixed tick so it keeps going even when animation frames are throttled.
 let last = performance.now(), lastFrame = performance.now();
@@ -304,7 +326,20 @@ function frame(now) {
   document.querySelector('#count').innerHTML = `Attack <b>${units.filter((u) => u.team === 'atk' && !u.out).length}</b> · Defend <b>${units.filter((u) => u.team === 'def' && !u.out).length}</b>`;
   renderer.render(scene, camera); requestAnimationFrame(frame);
 }
-reset(); requestAnimationFrame(frame);
+async function loadDraft() {
+  const room = new URLSearchParams(location.search).get('room'); if (!room) return;
+  const token = sessionStorage.getItem(`dn:seat:${room}`);
+  try {
+    const r = await fetch(`/api/rooms/${encodeURIComponent(room)}/state?token=${encodeURIComponent(token ?? '')}`); const s = await r.json();
+    if (!r.ok || !s.lineups) throw new Error(s.message || 'No lineups yet.');
+    const me = s.side, them = 1 - me;
+    squads = { atk: s.lineups[me].map(fromCard), def: s.lineups[them].map(fromCard) };
+    matchInfo = { you: s.seats[me]?.name ?? 'You', them: s.seats[them]?.name ?? 'Bot 1', room };
+    document.querySelector('.side h3').textContent = `${matchInfo.you}'s drafted five · attack`;
+    document.getElementById('draftnote').innerHTML = `From Draft Night room <code>${esc(room)}</code>: your five attack; ${esc(matchInfo.them)}'s five defend. <a href="/r/${encodeURIComponent(room)}">Back to the room</a>`;
+  } catch (e) { document.getElementById('draftnote').textContent = `Could not load the drafted fives (${e.message}). Using the test roster.`; }
+}
+await loadDraft(); reset(); requestAnimationFrame(frame);
 window.__game = { get units() { return units; }, get relay() { return relay; }, get over() { return over; }, select, orderSelected, TERM };
 </script>
 </body>
