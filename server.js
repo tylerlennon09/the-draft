@@ -77,7 +77,7 @@ async function api(req, res, url) {
   }
   if (req.method === 'GET' && action === 'stream') {
     if (seatOf(room, token) === null) throw new GameError(403, 'not_seated', 'You do not have a seat in this room.');
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     const entry = { res, token };
     if (!streams.has(room.id)) streams.set(room.id, new Set());
     streams.get(room.id).add(entry);

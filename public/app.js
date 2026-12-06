@@ -170,8 +170,26 @@ $('#f-create').onsubmit = async (ev) => {
 };
 function connect() {
   show('v-draft');
-  const es = new EventSource(`/api/rooms/${S.roomId}/stream?token=${encodeURIComponent(S.token)}`);
-  es.onmessage = (ev) => onState(JSON.parse(ev.data));
+  const query = new URLSearchParams({ token: S.token });
+  const es = new EventSource(`/api/rooms/${S.roomId}/stream?${query}`);
+  // Some preview proxies buffer SSE. Read the same seat state until the stream delivers.
+  let streamed = false;
+  const poll = async () => {
+    if (streamed) return;
+    try {
+      const state = await api(`/${S.roomId}/state?${query}`);
+      if (!streamed && S.s?.version !== state.version) onState(state);
+    } catch {
+      // Retry transient preview connection failures.
+    }
+    if (!streamed) setTimeout(poll, 1000);
+  };
+  setTimeout(poll, 1500);
+  es.onmessage = (ev) => {
+    streamed = true;
+    const state = JSON.parse(ev.data);
+    if (S.s?.version !== state.version) onState(state);
+  };
 }
 
 // ---------------- state ----------------

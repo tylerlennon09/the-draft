@@ -238,7 +238,10 @@ function botThink() {
   const near = threat ? (threat.distanceTo(TERM.A) < threat.distanceTo(TERM.B) ? 'A' : 'B') : null;
   defs.forEach((d, n) => {
     let goal;
-    if (relay.state === 'Uploading') goal = TERM[relay.term]; // contest the pad
+    // Keep one defender covering the other terminal so a relay push can resolve as an upload.
+    const target = relay.term ?? near;
+    if (target && d === defs.at(-1)) goal = TERM[target === 'A' ? 'B' : 'A'];
+    else if (relay.state === 'Uploading') goal = TERM[relay.term]; // contest the pad
     else if (threat && threat.x > -2) goal = n < 3 ? threat : TERM[near]; // converge on the carrier, keep two on the near pad
     else goal = [TERM.A, TERM.A, TERM.B, TERM.B, new THREE.Vector3(5, 0, 0)][d.i].clone().add(new THREE.Vector3(-2, 0, (d.i % 2 ? 1.5 : -1.5)));
     if (!d.goal || d.goal.distanceTo(goal) > 1.5) { d.goal = goal.clone(); d.route = path(d.group.position, goal); d.order = 'bot'; }
