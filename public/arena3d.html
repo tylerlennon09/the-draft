@@ -22,6 +22,7 @@
   .unit small { color: #9aa3ad; }
   .help code { color: #ece7dc; } .help a { color: #7fe3ff; }
   .unit.out { opacity: .4; text-decoration: line-through; cursor: default; }
+  [hidden] { display: none !important; }
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
   button { background: #2a2f36; color: #ece7dc; border: 1px solid #485059; border-radius: 8px; padding: 7px 8px; cursor: pointer; font: inherit; }
   button:hover { background: #343b44; }
@@ -314,7 +315,6 @@ function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; rende
 addEventListener('resize', resize); resize();
 // The simulation runs on its own fixed tick so it keeps going even when animation frames are throttled.
 let last = performance.now(), lastFrame = performance.now();
-setInterval(() => { const now = performance.now(); let dt = Math.min(.25, (now - last) / 1000); last = now; while (dt > 0) { step(Math.min(.05, dt)); dt -= .05; } }, 33);
 function frame(now) {
   const dt = Math.min(.05, (now - lastFrame) / 1000); lastFrame = now;
   relayMesh.position.copy(relay.pos).setY(relay.carrier ? 2.3 : .7 + Math.sin(now / 300) * .15); relayMesh.rotation.y += dt * 2;
@@ -327,19 +327,38 @@ function frame(now) {
   renderer.render(scene, camera); requestAnimationFrame(frame);
 }
 async function loadDraft() {
-  const room = new URLSearchParams(location.search).get('room'); if (!room) return;
+  const room = new URLSearchParams(location.search).get('room'); if (!room) return true;
   const token = sessionStorage.getItem(`dn:seat:${room}`);
   try {
     const r = await fetch(`/api/rooms/${encodeURIComponent(room)}/state?token=${encodeURIComponent(token ?? '')}`); const s = await r.json();
-    if (!r.ok || !s.lineups) throw new Error(s.message || 'No lineups yet.');
+    if (!r.ok) throw new Error(s.message || 'Room unavailable.');
+    if (!s.solo) throw new Error('The 3D round is a solo preview.');
+    if (!s.lineups?.every((lineup) => lineup.length === 5)) throw new Error('Draft five coins before starting the 3D round.');
     const me = s.side, them = 1 - me;
     squads = { atk: s.lineups[me].map(fromCard), def: s.lineups[them].map(fromCard) };
     matchInfo = { you: s.seats[me]?.name ?? 'You', them: s.seats[them]?.name ?? 'Bot 1', room };
     document.querySelector('.side h3').textContent = `${matchInfo.you}'s drafted five · attack`;
     document.getElementById('draftnote').innerHTML = `From Draft Night room <code>${esc(room)}</code>: your five attack; ${esc(matchInfo.them)}'s five defend. <a href="/r/${encodeURIComponent(room)}">Back to the room</a>`;
-  } catch (e) { document.getElementById('draftnote').textContent = `Could not load the drafted fives (${e.message}). Using the test roster.`; }
+  } catch (e) {
+    document.querySelector('.side h3').textContent = '3D round unavailable';
+    const note = document.getElementById('draftnote');
+    note.textContent = e.message + ' ';
+    const back = document.createElement('a');
+    back.href = '/';
+    back.textContent = 'Home';
+    note.append(back);
+    document.querySelector('.btns').hidden = true;
+    document.querySelector('.hud').hidden = true;
+    return false;
+  }
+  return true;
 }
-await loadDraft(); reset(); requestAnimationFrame(frame);
+if (await loadDraft()) {
+  reset();
+  last = performance.now();
+  setInterval(() => { const now = performance.now(); let dt = Math.min(.25, (now - last) / 1000); last = now; while (dt > 0) { step(Math.min(.05, dt)); dt -= .05; } }, 33);
+  requestAnimationFrame(frame);
+}
 window.__game = { get units() { return units; }, get relay() { return relay; }, get over() { return over; }, select, orderSelected, TERM };
 </script>
 </body>

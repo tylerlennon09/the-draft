@@ -382,7 +382,7 @@ async function showFives(fast) {
     const row = $(`#fives${side}`); row.dataset.name = `${s.seats[side].name}${s.side === side ? ' (you)' : ''}`;
     row.innerHTML = s.lineups[side].map((c) => `<div class="fc" style="--cc:${c.colors[0]}">${coin(c)}<b>${esc(c.ticker)}</b><small>Pick #${c.pickNo} · ${esc(c.role)}</small><div class="ab">${esc(c.ability.name)}</div><div class="ed">${esc(c.edition)}</div></div>`).join('');
   }
-  $('#enter-arena').hidden = !fast; $('#play-3d').hidden = !fast;          // the entry button is never hidden behind a slow animation for long
+  $('#enter-arena').hidden = !fast; $('#play-3d').hidden = !s.solo || !fast;          // the entry button is never hidden behind a slow animation for long
   for (const side of [0, 1]) {
     $('#fives0').classList.toggle('lit', side === 0); $('#fives1').classList.toggle('lit', side === 1);
     for (const el of $(`#fives${side}`).children) { el.classList.add('in'); await sleep(d); }
@@ -390,11 +390,13 @@ async function showFives(fast) {
   }
   for (const el of document.querySelectorAll('.fc')) el.classList.add('in');
   $('#fives0').classList.add('lit'); $('#fives1').classList.add('lit');
-  $('#enter-arena').hidden = false; $('#play-3d').hidden = false; S.fivesShowing = false;
+  $('#enter-arena').hidden = false; $('#play-3d').hidden = !s.solo; S.fivesShowing = false;
 }
 function hideFives() { $('#fives').hidden = true; }
 // 3D prototype: same tab, so the seat token in sessionStorage goes with it; the arena reads both lineups from the room.
-$('#play-3d').onclick = () => { location.href = `/arena3d.html?room=${encodeURIComponent(S.roomId)}`; };
+$('#play-3d').onclick = () => {
+  if (S.s?.solo) location.href = `/arena3d.html?room=${encodeURIComponent(S.roomId)}`;
+};
 $('#enter-arena').onclick = async () => {
   hideFives(); enterArena();
   try { await api(`/${S.roomId}/enter`, { token: S.token }); } catch (e) { toast(e.message); }
