@@ -437,3 +437,9 @@ label input { background: rgba(0,0,0,.35); border: 1px solid var(--line); color:
 @media (max-width: 420px) { .hud-status { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
 .countdown span.word { font-size: clamp(56px, 16vw, 180px); }
+.home-note { font-size: 13px; margin: 0; text-align: center; line-height: 1.45; }
+@media (max-width: 400px) {
+  .stance { text-align: center; padding: 6px 2px; overflow: hidden; }
+  .stance b { font-size: 11px; letter-spacing: 0; white-space: nowrap; }
+  #lock { min-width: 80px; padding: 10px; }
+}

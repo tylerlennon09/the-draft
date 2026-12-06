@@ -16,10 +16,12 @@
   <div class="home-card">
     <p class="kicker">Private preview</p>
     <h1 class="wordmark">DRAFT<span>NIGHT</span></h1>
-    <p class="lede">Two players. One frozen pool of meme coins. Five picks each, live on stage — then your exact starting five walks into <b>Attention Wars</b>.</p>
+    <p class="lede">Two seats. One frozen pool of meme coins. Five picks each, live on stage — then your exact starting five walks into <b>Attention Wars</b>. Play Bot 1 now, or invite a friend.</p>
     <form id="f-create" class="stack">
-      <label>Your name <input name="name" maxlength="18" placeholder="Host" autocomplete="nickname"></label>
-      <button class="btn primary" type="submit">Create private room</button>
+      <label>Your name <input name="name" maxlength="18" placeholder="Optional" autocomplete="nickname"></label>
+      <button class="btn primary big" type="submit" name="mode" value="solo" id="play-bot">Play vs Bot</button>
+      <button class="btn" type="submit" name="mode" value="room" id="create-room">Create private room</button>
+      <p class="muted home-note">Play vs Bot starts right away: draft five against Bot 1, then play Attention Wars. A private room gives you an invite link for a friend.</p>
     </form>
   </div>
 </section>
