@@ -6,6 +6,8 @@ import { join, extname, dirname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRoom, createSoloRoom, botAct, joinRoom, pick, tick, commit, rematch, enterArena, view, GameError, seatOf } from './src/room.js';
 
+import { freezePool } from './src/pool.js';
+
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(ROOT, 'public');
 const DATA = process.env.DATA_DIR || join(ROOT, 'data');
@@ -47,6 +49,15 @@ const getRoom = (id) => rooms.get(id) ?? (() => { throw new GameError(404, 'no_r
 
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // api, rooms, :id, action
+  if (req.method === 'GET' && url.pathname === '/api/board') {
+    const { mode, version, pricesFrom, pricesTo, cards } = freezePool('home', now());
+    return send(res, 200, {
+      mode, version, pricesFrom, pricesTo,
+      cards: cards.map(({ id, name, ticker, art, hype, role, homeTurf, ability, stats, live, colors, glyph }) => ({
+        id, name, ticker, art, hype, role, homeTurf, ability, stats, quotedAt: live?.quotedAt, colors, glyph,
+      })),
+    });
+  }
   if (req.method === 'POST' && parts.length === 2 && parts[1] === 'rooms') {
     const b = await body(req); const { room, token } = (b.solo ? createSoloRoom : createRoom)({ name: b.name, now: now() });
     rooms.set(room.id, room); persist();
@@ -58,7 +69,7 @@ async function api(req, res, url) {
 
   if (req.method === 'GET' && action === 'peek') {
     const seated = seatOf(room, token);
-    return send(res, 200, { status: room.status, host: room.seats[0].name, full: !!room.seats[1], seated: seated !== null, validInvite: url.searchParams.get('i') === room.invite });
+    return send(res, 200, { status: room.status, host: room.seats[0].name, full: !!room.seats[1], seated: seated !== null, active: room.expiresAt > now(), validInvite: url.searchParams.get('i') === room.invite });
   }
   if (req.method === 'GET' && action === 'state') {
     if (seatOf(room, token) === null) throw new GameError(403, 'not_seated', 'You do not have a seat in this room.');

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0420">
-<title>Draft Night · The Draft</title>
+<title>The Draft · Attention Wars</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 </head>
@@ -12,19 +12,46 @@
 <div id="bg" aria-hidden="true"><i></i><i></i><i></i></div>
 
 <!-- Home -->
-<section id="v-home" class="view" hidden>
-  <div class="home-card">
-    <p class="kicker">Private preview</p>
-    <h1 class="wordmark">DRAFT<span>NIGHT</span></h1>
-    <p class="lede">Two seats. One frozen pool of meme coins. Five picks each, live on stage — then your exact starting five walks into <b>Attention Wars</b>. Play Bot 1 now, or invite a friend.</p>
-    <form id="f-create" class="stack">
-      <label>Your name <input name="name" maxlength="18" placeholder="Optional" autocomplete="nickname"></label>
-      <button class="btn primary big" type="submit" name="mode" value="solo" id="play-bot">Play vs Bot</button>
-      <button class="btn" type="submit" name="mode" value="room" id="create-room">Create private room</button>
-      <p class="muted home-note">Play vs Bot starts right away: draft five against Bot 1, then play Attention Wars. A private room gives you an invite link for a friend.</p>
-    </form>
-  </div>
-</section>
+<div id="v-home" class="view" hidden>
+  <header class="home-nav home-wrap">
+    <a class="home-brand" href="#home"><span aria-hidden="true"></span>The Draft</a>
+    <nav aria-label="Main navigation">
+      <a href="#home">Home</a><a href="#coins">Coins</a><a href="#how-to-play">How to Play</a>
+    </nav>
+  </header>
+  <main class="home-wrap">
+    <section class="home-hero" id="home" aria-labelledby="home-title">
+      <div class="home-intro">
+        <h1 id="home-title">The Draft</h1>
+        <p class="home-lede">Draft five Pump.fun coins. Take your starting five into Attention Wars.</p>
+        <form id="f-create" class="home-play">
+          <div class="home-actions">
+            <button class="btn primary" type="submit" value="solo" id="play-bot">Play vs Bot <span aria-hidden="true">↗</span></button>
+            <button class="btn" type="submit" value="room" id="create-room">Play a Friend</button>
+          </div>
+          <label class="home-name">Your name <input name="name" maxlength="18" placeholder="Optional" autocomplete="nickname"></label>
+        </form>
+        <div id="home-resume" class="home-resume" hidden></div>
+      </div>
+      <aside class="home-feature" aria-label="Draft board preview">
+        <div class="home-feature-head"><b>On the board</b><a href="#coins">All coins ↓</a></div>
+        <div id="home-featured" class="home-featured"></div>
+      </aside>
+    </section>
+    <section class="home-section" id="coins" aria-labelledby="coins-title">
+      <div class="home-section-head"><h2 id="coins-title">The board</h2><p id="home-board-status" role="status">Loading the draft board…</p></div>
+      <div class="home-board" id="home-board"></div>
+    </section>
+    <section class="home-section" id="how-to-play" aria-labelledby="rules-title">
+      <div class="home-section-head"><h2 id="rules-title">How to play</h2></div>
+      <ol class="home-rules">
+        <li><b>Draft your five</b><p>Play Bot 1 or send a private invite. Take turns picking from one shared board before the clock runs out.</p></li>
+        <li><b>Play your lineup</b><p>In each of five exchanges, secretly send one unused coin to a location with Momentum, Defend, or Counter. Both moves reveal together.</p></li>
+        <li><b>Control the district</b><p>Read your opponent, play to your coins’ abilities, and hold the most locations when the final exchange ends.</p></li>
+      </ol>
+    </section>
+  </main>
+</div>
 
 <!-- Join -->
 <section id="v-join" class="view" hidden>
@@ -51,6 +78,7 @@
 
 <!-- Draft Night -->
 <section id="v-draft" class="view" hidden>
+  <div class="game-nav"><a href="/">← Home</a></div>
   <header class="hud" id="hud">
     <div class="hud-player p0" data-side="0"><span class="dot"></span><div><b class="nm"></b><small class="sub"></small></div></div>
     <div class="hud-center">
@@ -101,6 +129,7 @@
 
   <div class="fives" id="fives" hidden>
     <div class="fives-inner">
+      <div class="game-nav"><a href="/">← Home</a></div>
       <p class="kicker">Draft Night is complete</p>
       <h2 class="fives-title">STARTING FIVES</h2>
       <div class="fives-row r0" id="fives0"></div>
@@ -113,6 +142,7 @@
 
 <!-- Attention Wars -->
 <section id="v-arena" class="view" hidden>
+  <div class="game-nav"><a href="/">← Home</a></div>
   <header class="aw-head">
     <div class="aw-title-wrap"><p class="kicker">Attention Wars</p><h2 id="aw-title">Exchange 1 of 5</h2><p class="aw-obj" id="aw-obj"></p></div>
     <div class="aw-score"><div class="sc" id="sc-me"></div><div class="pips" id="pips"></div><div class="sc" id="sc-opp"></div></div>

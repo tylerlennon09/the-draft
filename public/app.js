@@ -65,10 +65,77 @@ function fit(c) {
   return `Hype ${c.hype}`;
 }
 
+// ---------------- home ----------------
+const snapshotTime = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium', timeStyle: 'long',
+});
+
+function boardArt(c, lazy = false) {
+  return c.art ? `<img src="${esc(c.art)}" alt=""${lazy ? ' loading="lazy"' : ''}>` : coin(c);
+}
+
+async function loadBoard() {
+  const status = $('#home-board-status');
+  try {
+    const response = await fetch('/api/board');
+    if (!response.ok) throw new Error('Board unavailable');
+    const { cards, mode, pricesTo } = await response.json();
+    $('#home-featured').innerHTML = cards.slice(0, 3).map((c) =>
+      `<a class="home-spotlight" href="#coin-${esc(c.id)}">${boardArt(c)}<b>${esc(c.ticker)}</b></a>`).join('');
+    status.textContent = mode === 'frozen'
+      ? `${cards.length} coins · Price snapshot as of ${snapshotTime.format(new Date(pricesTo))}`
+      : `${cards.length} coins · Sample board`;
+    $('#home-board').innerHTML = cards.map((c) => `
+      <article class="home-coin" id="coin-${esc(c.id)}" tabindex="-1">
+        <div class="home-coin-head">
+          ${boardArt(c, true)}
+          <div><h3>${esc(c.ticker)}</h3><p>${esc(c.name)}</p></div>
+        </div>
+        <p class="home-coin-role">${esc(c.role)} · Hype ${esc(c.hype)} · ${esc(locName(c.homeTurf))}</p>
+        <p class="home-ability"><b>${esc(c.ability.name)}</b><br>${esc(c.ability.text)}</p>
+        ${c.quotedAt ? `<p class="home-quote">Snapshot price ${esc(c.stats.price ?? 'Unavailable')}
+          <time datetime="${esc(c.quotedAt)}">${esc(snapshotTime.format(new Date(c.quotedAt)))}</time></p>` : ''}
+      </article>`).join('');
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  } catch {
+    status.textContent = 'The draft board is temporarily unavailable.';
+  }
+}
+
+async function loadResumeSeats() {
+  const ids = Object.keys(sessionStorage)
+    .filter((key) => /^dn:seat:[A-Za-z0-9]+$/.test(key))
+    .map((key) => key.slice('dn:seat:'.length));
+  const seats = await Promise.all(ids.map(async (id) => {
+    try {
+      const query = new URLSearchParams({ token: sessionStorage.getItem(tokenKey(id)) });
+      const room = await api(`/${id}/peek?${query}`);
+      return room.seated && room.active ? { id, host: room.host } : null;
+    } catch { return null; }
+  }));
+  const resume = $('#home-resume');
+  resume.replaceChildren(...seats.filter(Boolean).map(({ id, host }) => {
+    const link = document.createElement('a');
+    link.href = `/r/${id}`;
+    link.textContent = `Resume room · ${host}`;
+    return link;
+  }));
+  resume.hidden = !resume.childElementCount;
+}
+
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted && !$('#v-home').hidden) loadResumeSeats();
+});
+
 // ---------------- routing ----------------
 async function boot() {
   const m = location.pathname.match(/^\/r\/([A-Za-z0-9x]+)/);
-  if (!m) { show('v-home'); return; }
+  if (!m) {
+    show('v-home');
+    loadBoard();
+    loadResumeSeats();
+    return;
+  }
   S.roomId = m[1];
   S.token = sessionStorage.getItem(tokenKey(S.roomId));
   const invite = new URLSearchParams(location.search).get('i');
@@ -520,7 +587,7 @@ function renderFinal(on) {
   el.innerHTML = `<p class="kicker">Match ${m.no} · final</p><h2>${title}</h2>${swing}${decisive}
     <div class="fowners">${owners}</div>${alts ? `<p class="kicker">Could it have gone differently?</p><ul class="alts">${alts}</ul>` : ''}
     <details class="recap"><summary>Exchange by exchange</summary><table><tr><th>#</th><th>You</th><th>${esc(s.seats[opp].name)}</th><th>What changed</th></tr>${rows}</table></details>
-    <button class="btn primary big" id="rematch" type="button">Rematch · same starting fives</button>`;
+    <div class="final-actions"><button class="btn primary big" id="rematch" type="button">Rematch · same starting fives</button><a class="btn" href="/">Home</a></div>`;
 }
 
 $('#v-arena').addEventListener('click', async (e) => {
