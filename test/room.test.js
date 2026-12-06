@@ -161,3 +161,81 @@ test('equal locations after five exchanges is an explicit draw', () => {
   assert.deepEqual(s.room.match.recap.score, [1, 1]);
   assert.equal(phase(s.room), 'final');
 });
+
+// ---------------- solo practice (Bot 1) ----------------
+import { createSoloRoom, botAct } from '../src/room.js';
+import { BOT } from '../src/bot.js';
+
+const seeded = (n = 5) => () => ((n = (n * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+function solo() {
+  const { room, token } = createSoloRoom({ name: '', now: 1_000_000 });
+  return { room, token, t: room.startsAt };
+}
+const humanPick = (room, token, t) => {
+  const taken = new Set(room.picks.map((p) => p.cardId));
+  const c = room.pool.cards.filter((x) => !taken.has(x.id)).sort((a, b) => a.rank - b.rank)[0];
+  pick(room, { token, cardId: c.id, pickNo: room.picks.length + 1, now: t });
+};
+function draftSolo() {
+  const s = solo(); const rng = seeded();
+  while (s.room.status === 'drafting') {
+    if (PREVIEW.order[s.room.picks.length] === 0) humanPick(s.room, s.token, s.t);
+    s.t += PREVIEW.revealMs + BOT.pickDelayMs; botAct(s.room, s.t, rng);
+  }
+  s.rng = rng; return s;
+}
+
+test('solo room: Bot 1 takes seat two, draft starts without an invite, and nobody else can join', () => {
+  const { room, token } = solo();
+  assert.equal(room.status, 'drafting');
+  assert.deepEqual(room.seats.map((x) => x.name), ['Player', 'Bot 1']);
+  assert.equal(view(room, token, 0).invite, undefined);
+  assert.equal(view(room, token, 0).solo, true);
+  assert.throws(() => joinRoom(room, { invite: room.invite, name: 'X', now: 0 }), /two players/);
+});
+
+test('Bot 1 waits for its turn and the stage reveal, picks once, and never picks for the player', () => {
+  const { room, token, t } = solo();
+  assert.equal(botAct(room, t + 60_000), false, 'pick 1 belongs to the player');
+  humanPick(room, token, t);
+  assert.equal(botAct(room, t + PREVIEW.revealMs), false, 'waits for the reveal plus its delay');
+  const due = t + PREVIEW.revealMs + BOT.pickDelayMs;
+  assert.equal(botAct(room, due), true);
+  assert.equal(botAct(room, due), false, 'pick 3 waits for the pick 2 reveal');
+  assert.equal(botAct(room, due + PREVIEW.revealMs + BOT.pickDelayMs), true, 'snake: Bot 1 also has pick 3');
+  assert.equal(botAct(room, due + 60_000), false, 'pick 4 is the player\'s again');
+  assert.equal(room.picks.length, 3);
+  assert.deepEqual(room.picks.map((p) => p.side), [0, 1, 1]);
+});
+
+test('Bot 1 move uses public state only: the same move whatever the player locked', () => {
+  const moves = [['laserpup', 'feed', 'defend'], ['moonloaf', 'trenches', 'counter']].map(([c, loc, stance]) => {
+    const s = draftSolo(); const mine = lineup(s.room, 0).map((x) => x.id);
+    const cardId = mine.includes(c) ? c : mine[0];
+    commit(s.room, { token: s.token, cardId, loc, stance, now: s.t });
+    botAct(s.room, s.t + BOT.commitDelayMs, seeded(9));
+    return s.room.match.log[0].commits[1];
+  });
+  assert.deepEqual({ ...moves[0], at: 0 }, { ...moves[1], at: 0 });
+});
+
+test('solo match: five legal bot moves, a result, and a rematch that resets Bot 1 without another invite', () => {
+  const s = draftSolo(); const { room, token } = s;
+  assert.equal(phase(room), 'match');
+  for (let n = 1; n <= 2; n++) {
+    for (let ex = 1; ex <= 5; ex++) {
+      s.t += BOT.commitDelayMs;
+      assert.equal(botAct(room, s.t, s.rng), true, `bot locks exchange ${ex}`);
+      assert.equal(botAct(room, s.t, s.rng), false, 'only once per exchange');
+      const card = lineup(room, 0).find((c) => !room.match.used[0].includes(c.id));
+      commit(room, { token, cardId: card.id, loc: 'feed', stance: 'defend', now: s.t });
+    }
+    assert.equal(phase(room), 'final');
+    assert.equal(new Set(room.match.log.map((e) => e.commits[1].cardId)).size, 5, 'Bot 1 played each card once');
+    assert.ok(room.match.log.every((e) => lineup(room, 1).some((c) => c.id === e.commits[1].cardId)));
+    rematch(room, { token, now: s.t });
+    assert.equal(room.match.no, n + 1);
+    assert.deepEqual(room.match.used, [[], []]);
+    assert.equal(room.match.commits[1], null);
+  }
+});

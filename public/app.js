@@ -90,7 +90,9 @@ async function boot() {
 $('#f-create').onsubmit = async (ev) => {
   ev.preventDefault();
   try {
-    const r = await api('', { name: new FormData(ev.target).get('name') });
+    const solo = ev.submitter?.value === 'solo';
+    const name = new FormData(ev.target).get('name');
+    const r = await api('', { name: name || (solo ? 'Player' : 'Host'), solo });
     sessionStorage.setItem(tokenKey(r.roomId), r.token);
     history.pushState(null, '', `/r/${r.roomId}`);
     S.roomId = r.roomId; S.token = r.token; connect();
@@ -110,6 +112,8 @@ function onState(s) {
   const prev = S.s; S.s = s;
   if (first) {
     first = false;
+    // Solo rooms skip the lobby, so the opening intro plays on the first state instead.
+    if (s.solo && s.status === 'drafting' && !s.picks.length && s.serverNow < s.startsAt) intro();
     S.shown = s.picks.length;                         // a reload never replays old reveals
     s.picks.forEach((p) => S.railFresh.add(p.n));
     S.seenLog = s.match?.log.length ?? 0;

@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { freezePool, LOCATIONS, STANCES } from './pool.js';
 import { newMatch, resolveExchange, finalize } from './match.js';
+import { BOT, botPick, botMove } from './bot.js';
 export { power } from './match.js';
 
 // ---- Preview defaults (recorded in docs/AI_HANDOFF.md) ----
@@ -35,6 +36,45 @@ export function createRoom({ name, now }) {
   return { room, token: room.seats[0].token };
 }
 
+/** Solo practice: the human takes seat one, Bot 1 fills seat two, and the draft starts immediately. Same pool, snake, and match rules. */
+export function createSoloRoom({ name, now }) {
+  const { room, token } = createRoom({ name: name || 'Player', now });
+  room.solo = true;
+  room.seats[0].name = cleanName(name, 'Player');
+  room.seats[1] = { token: tok(), name: BOT.name, bot: true };
+  room.status = 'drafting';
+  room.pool = freezePool(room.id, now);
+  room.startsAt = now + PREVIEW.introMs;
+  room.deadline = room.startsAt + PREVIEW.clockMs;
+  room.entered[1] = true;
+  return { room, token };
+}
+
+/**
+ * Let Bot 1 act if it is due. Called by the server tick; pure apart from the injected now and rng.
+ * Draft: picks after the previous stage reveal plus a short delay. Match: locks a move a moment after each exchange opens,
+ * computed from public state only. Returns true when it acted. Safe to call any number of times.
+ */
+export function botAct(room, now, rng = Math.random) {
+  const b = room.seats.findIndex((s) => s?.bot);
+  if (b === -1) return false;
+  if (room.status === 'drafting') {
+    if (onClock(room) !== b) return false;
+    const due = Math.max(room.startsAt, (room.lastPickAt ?? 0) + PREVIEW.revealMs) + BOT.pickDelayMs;
+    if (now < due) return false;
+    const id = botPick(room, rng);
+    const card = room.pool.cards.find((c) => c.id === id);
+    applyPick(room, b, card, now, false);
+    return true;
+  }
+  const m = room.match;
+  if (room.status !== 'complete' || !m || m.over || m.commits[b]) return false;
+  if (now < (m.openedAt ?? 0) + BOT.commitDelayMs) return false;
+  const mv = botMove(room, b, { card: cardFn(room), lineups: [lineup(room, 0), lineup(room, 1)], rng });
+  commit(room, { token: room.seats[b].token, ...mv, now });
+  return true;
+}
+
 export function seatOf(room, token) {
   if (!token) return null;
   return room.seats.findIndex((s) => s && s.token === token) === -1 ? null : room.seats.findIndex((s) => s && s.token === token);
@@ -66,6 +106,7 @@ function applyPick(room, side, card, now, auto) {
     room.status = 'complete';
     room.deadline = null;
     room.match = newMatch(1, [lineup(room, 0), lineup(room, 1)]);
+    room.match.openedAt = now;
   } else {
     room.deadline = now + PREVIEW.revealMs + PREVIEW.clockMs;
   }
@@ -132,13 +173,14 @@ function reveal(room, now) {
   for (const s of [0, 1]) m.used[s].push(m.commits[s].cardId);
   m.commits = [null, null];
   if (m.exchange >= m.total) finalize(m, cardFn(room), room.picks, names(room));
-  else m.exchange++;
+  else { m.exchange++; m.openedAt = now; }
 }
 
-export function rematch(room, { token }) {
+export function rematch(room, { token, now = Date.now() }) {
   if (seatOf(room, token) === null) err(403, 'not_seated', 'Only seated players can start a rematch.');
   if (!room.match?.over) err(409, 'not_over', 'Finish this match first.');
   room.match = newMatch(room.match.no + 1, [lineup(room, 0), lineup(room, 1)]);
+  room.match.openedAt = now;
   room.version++;
 }
 
@@ -160,8 +202,8 @@ export function view(room, token, now) {
   };
   return {
     id: room.id, status: room.status, phase: phase(room), version: room.version, side, serverNow: now,
-    seats: room.seats.map((s) => (s ? { name: s.name } : null)),
-    invite: side === 0 ? room.invite : undefined,
+    seats: room.seats.map((s) => (s ? { name: s.name, bot: !!s.bot } : null)), solo: !!room.solo,
+    invite: side === 0 && !room.solo ? room.invite : undefined,
     pool: room.pool, picks: room.picks, onClock: onClock(room),
     startsAt: room.startsAt, deadline: room.deadline, lastPickAt: room.lastPickAt,
     preview: PREVIEW, entered: room.entered,

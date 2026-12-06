@@ -2,7 +2,52 @@
 
 > **Names rule (all agents, all files):** never use the owners' real names in code, docs, tests, commit messages, screenshots, or clips. Use **Socio** (the host seat) and **Cupsey** (the invited player), or **Bot 1 / Bot 2** for generic test players. This repo is public.
 
-## 2026-12-05 — Claude: Attention Wars tuning (branch `claude/attention-wars-tuning`, PR to main, not merged)
+## 2026-12-05 — Claude: solo practice, Play vs Bot (branch `claude/solo-practice-handoff`, PR for review, not deployed)
+
+Implements "Next task: solo practice from the homepage" in docs/ATTENTION_WARS_HANDOFF.md. The tuning PR (#1) is merged and live at 1b93c74. This branch waits for Socio's approval before main.
+
+**Homepage**
+- **Play vs Bot** is the primary button. **Create private room** sits right under it, and the invite flow is unchanged.
+- The name field is optional. Solo players default to "Player", and the opponent is always **Bot 1**.
+
+**Server (`src/bot.js`, `createSoloRoom` and `botAct` in `src/room.js`)**
+- A solo room seats Bot 1 in seat two and freezes the same 16-card pool right away. The snake order, 40 s clock, stage reveals, match rules and rematch are unchanged.
+- There is no invite. The view hides it, and a join attempt gets "already has two players".
+- The server tick calls `botAct`, which is idempotent: it acts only when Bot 1 is due, so repeated calls or reconnects can't double-pick or double-lock.
+- **Draft:** Bot 1 picks 1.8 s after the previous pick's 3 s stage reveal, so every pick gets its reveal. It takes the best available coin by rank, with a little noise.
+- **Match:** Bot 1 locks 2.5 s after each exchange opens. It never reads the human's hidden commitment. It tries every legal (card, location, stance) against every legal reply from the human's remaining public hand, resolves each pair with the real rules, and keeps the best average. On the last exchange it maximizes wins instead. This lets it contest held territory, answer the REMIX threat and use abilities (including CHILLGUY's edge) without special cases.
+- Rematch builds a fresh match (`openedAt` reset), so Bot 1 starts over with all five cards and needs no invite.
+
+**Strength check (300 random drafts, Bot 1 in the second seat):**
+
+| Opponent | Bot 1 wins | Bot 1 losses | Draws |
+|---|---|---|---|
+| Random human | 261 | 13 | 26 |
+| Spreading bot | 197 | 73 | 30 |
+
+Beatable, but it punishes careless play.
+
+**Verified locally (fresh browser contexts, homepage → Play vs Bot, no invite)**
+- **360×740 phone and 1280 desktop:**
+  - 10 picks: the player taps a tile and confirms in the sheet, and Bot 1 picks on its own.
+  - Both starting fives (5/5) appear, then all five exchanges and the final screen.
+  - The rematch resets to exchange 1 with five cards, and a second full match finishes.
+  - Reloading on the final screen returns to it.
+- No page errors, no console errors, and no horizontal overflow on either viewport.
+- **Two-human smoke test:** Socio at 360px and Cupsey at 1280 went from invite to the five-exchange result, and Socio won 2–1 on the CHILLGUY swing. No errors.
+- **Fixed in passing:** at 360px the stance buttons were cramped ("Momentum" ran into "Defend"). They now fit.
+- `npm test`: 15 passing. New tests cover:
+  - the solo seat with no invite;
+  - Bot 1's pick timing and turn order;
+  - Bot 1's move being the same whatever the human locked;
+  - legal bot moves across two full matches with a rematch.
+- QA screenshots: `docs/qa/solo-home-360.png`, `solo-dock-360.png`, `solo-final-360.png`, `solo-final-desktop.png`.
+
+**Open**
+- Bot 1 always sits in the second seat, so the human always picks first. A seat toggle could come later.
+- Solo rooms use the same 12 h expiry and `data/rooms.json` persistence as private rooms.
+
+## 2026-12-05 — Claude: Attention Wars tuning (branch `claude/attention-wars-tuning`, merged in PR #1, live at 1b93c74)
 
 Main contains a revert of the playtest pass (662b376). This branch restores it (2d74763) and adds the tuning below. Hold the merge and the deploy until Socio reviews.
 

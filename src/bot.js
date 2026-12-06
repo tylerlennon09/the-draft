@@ -1,0 +1,49 @@
+// Bot 1: the automated opponent for solo practice.
+// It reads public state only (pool, picks, lineups, used cards, control, the opening threat).
+// It never reads the human's hidden commitment, so its move is the same whatever the human locked.
+import { LOCATIONS, STANCES } from './pool.js';
+import { resolveExchange, holds } from './match.js';
+
+export const BOT = Object.freeze({
+  name: 'Bot 1',
+  pickDelayMs: 1_800,   // after the previous pick's stage reveal
+  commitDelayMs: 2_500, // after an exchange opens, so the human sees "Bot 1 is choosing…"
+});
+
+/** Draft: best available by rank, with a little noise so drafts vary. */
+export function botPick(room, rng = Math.random) {
+  const taken = new Set(room.picks.map((p) => p.cardId));
+  const open = room.pool.cards.filter((c) => !taken.has(c.id));
+  return open.map((c) => ({ c, s: c.rank + rng() * 4 })).sort((a, b) => a.s - b.s)[0].c.id;
+}
+
+const score = (control, side) => holds(control, side) - holds(control, 1 - side);
+
+/**
+ * Match move: try every legal (card, location, stance) against every legal opponent reply,
+ * resolve each pair with the real rules, and keep the move with the best average outcome.
+ * On the last exchange it maximizes wins instead. Small cost for spending strong cards early.
+ */
+export function botMove(room, side, { card, lineups, rng = Math.random } = {}) {
+  const m = room.match, opp = 1 - side;
+  const mine = lineups[side].filter((c) => !m.used[side].includes(c.id));
+  const theirs = lineups[opp].filter((c) => !m.used[opp].includes(c.id));
+  const moves = (hand) => hand.flatMap((c) => LOCATIONS.flatMap((L) => STANCES.map((s) => ({ cardId: c.id, loc: L.id, stance: s.id }))));
+  const replies = moves(theirs);
+  const last = m.exchange >= m.total;
+  const names = ['Bot', 'Bot'];
+  const scored = moves(mine).map((mv) => {
+    let total = 0;
+    for (const r of replies) {
+      const commits = side === 0 ? [mv, r] : [r, mv];
+      const { control } = resolveExchange({ card, control: m.control, threat: m.threat, exchange: m.exchange, commits, names });
+      const d = score(control, side);
+      total += last ? (d > 0 ? 1 : d === 0 ? 0.4 : 0) : d;
+    }
+    const c = card(mv.cardId);
+    const spend = last ? 0 : 0.04 * c.hype * (m.total - m.exchange) / m.total;
+    return { mv, v: total / replies.length - spend };
+  }).sort((a, b) => b.v - a.v);
+  const top = scored.filter((x) => x.v >= scored[0].v - 0.03);
+  return top[Math.floor(rng() * top.length)].mv;
+}

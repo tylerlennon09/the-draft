@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, extname, dirname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRoom, joinRoom, pick, tick, commit, rematch, enterArena, view, GameError, seatOf } from './src/room.js';
+import { createRoom, createSoloRoom, botAct, joinRoom, pick, tick, commit, rematch, enterArena, view, GameError, seatOf } from './src/room.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(ROOT, 'public');
@@ -33,6 +33,7 @@ function broadcast(room) {
 setInterval(() => {
   for (const r of rooms.values()) {
     if (tick(r, now())) broadcast(r);
+    if (botAct(r, now())) broadcast(r);
     if (r.expiresAt < now() - 3600_000) rooms.delete(r.id);
   }
 }, 250);
@@ -47,9 +48,9 @@ const getRoom = (id) => rooms.get(id) ?? (() => { throw new GameError(404, 'no_r
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // api, rooms, :id, action
   if (req.method === 'POST' && parts.length === 2 && parts[1] === 'rooms') {
-    const b = await body(req); const { room, token } = createRoom({ name: b.name, now: now() });
+    const b = await body(req); const { room, token } = (b.solo ? createSoloRoom : createRoom)({ name: b.name, now: now() });
     rooms.set(room.id, room); persist();
-    return send(res, 201, { roomId: room.id, token, invite: room.invite });
+    return send(res, 201, { roomId: room.id, token, invite: room.solo ? undefined : room.invite, solo: !!room.solo });
   }
   if (parts[1] !== 'rooms' || !parts[2]) return send(res, 404, { error: 'not_found' });
   const room = getRoom(parts[2]); const action = parts[3];
@@ -81,7 +82,7 @@ async function api(req, res, url) {
   }
   if (action === 'pick') { pick(room, { token: t, cardId: b.cardId, pickNo: b.pickNo, now: now() }); broadcast(room); return send(res, 200, view(room, t, now())); }
   if (action === 'commit') { commit(room, { token: t, cardId: b.cardId, loc: b.loc, stance: b.stance, now: now() }); broadcast(room); return send(res, 200, view(room, t, now())); }
-  if (action === 'rematch') { rematch(room, { token: t }); broadcast(room); return send(res, 200, view(room, t, now())); }
+  if (action === 'rematch') { rematch(room, { token: t, now: now() }); broadcast(room); return send(res, 200, view(room, t, now())); }
   if (action === 'enter') { enterArena(room, { token: t }); broadcast(room); return send(res, 200, view(room, t, now())); }
   return send(res, 404, { error: 'not_found' });
 }
