@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, extname, dirname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRoom, createSoloRoom, botAct, joinRoom, pick, tick, commit, rematch, enterArena, view, GameError, seatOf } from './src/room.js';
+import { createRoom, createSoloRoom, botAct, joinRoom, rename, pick, tick, commit, rematch, enterArena, view, GameError, seatOf } from './src/room.js';
 
 import { freezePool, useBoardSource, FROZEN_BOARD } from './src/pool.js';
 import { createBoardService } from './src/board/board.js';
@@ -100,6 +100,7 @@ async function api(req, res, url) {
   if (action === 'pick') { pick(room, { token: t, cardId: b.cardId, pickNo: b.pickNo, now: now() }); broadcast(room); return send(res, 200, view(room, t, now())); }
   if (action === 'commit') { commit(room, { token: t, cardId: b.cardId, loc: b.loc, stance: b.stance, now: now() }); broadcast(room); return send(res, 200, view(room, t, now())); }
   if (action === 'rematch') { rematch(room, { token: t, now: now() }); broadcast(room); return send(res, 200, view(room, t, now())); }
+  if (action === 'name') { rename(room, { token: t, name: b.name }); broadcast(room); return send(res, 200, view(room, t, now())); }
   if (action === 'enter') { enterArena(room, { token: t }); broadcast(room); return send(res, 200, view(room, t, now())); }
   return send(res, 404, { error: 'not_found' });
 }

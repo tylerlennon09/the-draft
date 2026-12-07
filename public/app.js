@@ -58,29 +58,33 @@ for (const d of document.querySelectorAll('dialog')) {
 }
 
 // ---------------- home ----------------
-async function loadBoard() {
-  const status = $('#home-board-status');
-  try {
-    const response = await fetch('/api/board');
-    if (!response.ok) throw new Error('Board unavailable');
-    const { cards, mode, pricesTo } = await response.json();
-    $('#home-featured').innerHTML = cards.slice(0, 3).map((c) =>
-      `<a class="home-spotlight" href="#coin-${esc(c.id)}">${art(c)}<b>$${esc(c.ticker)}</b><small>${esc(arenaRole(c.role).label)}</small></a>`).join('');
-    status.textContent = mode === 'frozen'
-      ? `${cards.length} coins · prices frozen ${stamp(pricesTo)}`
-      : `${cards.length} coins · sample board`;
-    $('#home-board').innerHTML = cards.map((c) => {
-      const r = arenaRole(c.role);
-      return `<article class="home-coin" id="coin-${esc(c.id)}" tabindex="-1">
-        <div class="home-coin-head">${art(c)}<div><h3>$${esc(c.ticker)}</h3><p>${esc(c.name)}</p></div>${roleChip(c.role)}</div>
-        <p class="home-ability">${esc(r.trait)}</p>
-        ${c.quotedAt ? `<p class="home-quote">${esc(c.stats.price ?? '')} · cap ${esc(c.stats.cap ?? '')} <time datetime="${esc(c.quotedAt)}">as of ${esc(stamp(c.quotedAt))}</time></p>` : ''}
-      </article>`;
-    }).join('');
-    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
-  } catch {
-    status.textContent = 'The draft board is temporarily unavailable.';
-  }
+/**
+ * The replay on Home: a still by default. The clip loads and plays only when it is welcome: no reduced motion,
+ * no Save-Data, not a 2G connection, and the frame on screen. It is muted, loops, and pauses on a tap.
+ * The step list under it follows the clip; with the still, all three steps show.
+ */
+function initReplay() {
+  const v = $('#replay-video'), still = $('#replay-still'), btn = $('#replay-toggle'), steps = [...document.querySelectorAll('#replay-steps li')];
+  const net = navigator.connection;
+  const welcome = !matchMedia('(prefers-reduced-motion: reduce)').matches && !net?.saveData && !/(^|-)2g$/.test(net?.effectiveType ?? '');
+  if (!welcome || !v) return;
+  const start = () => {
+    if (v.dataset.on) return; v.dataset.on = '1';
+    v.innerHTML = '<source src="/media/home-play.webm" type="video/webm"><source src="/media/home-play.mp4" type="video/mp4">';
+    v.preload = 'auto'; v.load();
+    v.addEventListener('playing', () => { v.hidden = false; still.hidden = true; btn.hidden = false; }, { once: true });
+    v.addEventListener('error', () => { v.hidden = true; still.hidden = false; btn.hidden = true; }, true);
+    v.play().catch(() => { v.hidden = true; still.hidden = false; });
+  };
+  v.addEventListener('timeupdate', () => {
+    const t = v.currentTime; let cur = 0; steps.forEach((li, i) => { if (t >= Number(li.dataset.t)) cur = i; });
+    steps.forEach((li, i) => li.classList.toggle('on', i === cur)); $('#replay-step').textContent = steps[cur].querySelector('b').textContent;
+  });
+  btn.onclick = () => { if (v.paused) { v.play(); btn.textContent = 'Pause'; btn.setAttribute('aria-pressed', 'false'); } else { v.pause(); btn.textContent = 'Play'; btn.setAttribute('aria-pressed', 'true'); } };
+  const io = new IntersectionObserver((es) => { for (const e of es) { if (e.isIntersecting) { start(); if (v.dataset.on && btn.textContent === 'Pause') v.play().catch(() => {}); } else if (!v.paused) v.pause(); } }, { threshold: .35 });
+  // after the page is interactive, so the clip never competes with the Play button
+  addEventListener('load', () => setTimeout(() => io.observe($('#replay')), 400), { once: true });
+  if (document.readyState === 'complete') setTimeout(() => io.observe($('#replay')), 400);
 }
 
 async function loadResumeSeats() {
@@ -114,7 +118,7 @@ for (const b of document.querySelectorAll('[data-solo]')) b.onclick = () => star
 // ---------------- routing ----------------
 async function boot() {
   const m = location.pathname.match(/^\/r\/([A-Za-z0-9x]+)/);
-  if (!m) { show('v-home'); loadBoard(); loadResumeSeats(); return; }
+  if (!m) { show('v-home'); initReplay(); loadResumeSeats(); return; }
   S.roomId = m[1];
   S.token = sessionStorage.getItem(tokenKey(S.roomId));
   const invite = new URLSearchParams(location.search).get('i');
@@ -140,7 +144,7 @@ async function boot() {
 $('#f-create').onsubmit = async (ev) => {
   ev.preventDefault();
   const solo = ev.submitter?.value !== 'room';
-  const name = new FormData(ev.target).get('name');
+  const name = '';
   if (solo) return startSolo(name);
   try {
     const r = await api('', { name: name || 'Host', solo: false });
@@ -194,6 +198,7 @@ function render() {
   $('#lobby').hidden = !lobby || s.side !== 0;
   $('#fo-grid').hidden = lobby; $('#order').hidden = lobby; $('#strip').hidden = lobby;
   if (lobby) $('#invite-url').value = `${location.origin}/r/${s.id}?i=${s.invite}`;
+  if (lobby && document.activeElement !== $('#lobby-name')) $('#lobby-name').value = ['Host', 'Player'].includes(nameOf(0)) ? '' : nameOf(0);
   if (lobby && s.side !== 0) note('Waiting for the host', 0);
   const back = $('#fo-back');
   back.textContent = s.status === 'complete' ? '← Starting Five' : '← Home';
@@ -388,6 +393,10 @@ $('#fo-back').onclick = () => {
   if (s?.status === 'complete') { S.review = false; render(); return; }
   if (s?.status === 'drafting') { openDialog($('#leave-draft')); return; }
   location.href = '/';
+};
+$('#f-name').onsubmit = async (ev) => {
+  ev.preventDefault();
+  try { onState(await api(`/${S.roomId}/name`, { token: S.token, name: $('#lobby-name').value })); toast('Name saved'); } catch (e) { toast(e.message); }
 };
 $('#copy-invite').onclick = async () => {
   const i = $('#invite-url');

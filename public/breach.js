@@ -673,8 +673,9 @@ function candlePoint() {
   return me.pos.clone().addScaledVector(me.aim, Math.min(8, L.range));
 }
 /** Start this coin's candle at a ground point. Returns false if it is not ready. */
+let qaNoCandles = false;
 function castCandle(u, point) {
-  if (!u.alive || u.acting) return false;
+  if (!u.alive || u.acting || qaNoCandles) return false;
   const L = u.loadout, aim = clampAim(u.pos, point, L.range), ev = startCandle(u.candle, L, aim);
   if (!ev.length) return false;
   u.candleAim = new THREE.Vector3(aim.x, 0, aim.z); u.aim.copy(u.candleAim.clone().sub(u.pos).setY(0).normalize());
@@ -1590,7 +1591,7 @@ window.__bb = {
     clock(v) { round.clock = v; },
     speed(k) { timeScale = k; }, oldEscort(on = true) { qaOldEscort = on; }, noScreen(on = true) { qaNoScreen = on; },
     botSite(k) { bot.site = k; bot.switched = true; },
-    cam(m) { setCam(m); return camMode; }, yaw(a) { fpYaw = a; },
+    cam(m) { setCam(m); return camMode; }, noCandles(on = true) { qaNoCandles = on; }, yaw(a) { fpYaw = a; },
     candle(side, i, x, z) { const u = units.find((v) => v.side === side && v.i === i); return castCandle(u, new THREE.Vector3(x, 0, z)); },
   } : undefined,
 };

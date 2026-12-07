@@ -85,6 +85,15 @@ export function seatOf(room, token) {
   return room.seats.findIndex((s) => s && s.token === token) === -1 ? null : room.seats.findIndex((s) => s && s.token === token);
 }
 
+/** Optional naming in room setup (the lobby), before or during the draft. */
+export function rename(room, { token, name }) {
+  const side = seatOf(room, token);
+  if (side === null) err(403, 'not_seated', 'Only seated players can set a name.');
+  if (room.seats[side].bot) err(403, 'bot', 'Bot 1 keeps its name.');
+  room.seats[side].name = cleanName(name, side === 0 ? (room.solo ? 'Player' : 'Host') : 'Challenger');
+  room.version++;
+}
+
 export function joinRoom(room, { invite, name, token, now }) {
   const existing = seatOf(room, token);
   if (existing !== null) return { token, seat: existing };          // rejoin from the same session

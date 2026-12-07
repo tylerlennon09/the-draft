@@ -10,45 +10,58 @@
 </head>
 <body>
 
-<!-- Home -->
+<!-- Home: the game is the page. Play is plain HTML and never waits for 3D or video. -->
 <div id="v-home" class="view" hidden>
-  <header class="home-nav home-wrap">
-    <a class="home-brand" href="#home"><span aria-hidden="true"></span>Draft Night</a>
-    <nav aria-label="Main navigation">
-      <a href="#home">Home</a><a href="#coins">Coins</a><a href="#how-to-play">How to play</a>
-    </nav>
+  <header class="hv-nav">
+    <a class="home-brand" href="/"><span aria-hidden="true"></span>Draft Night</a>
+    <nav aria-label="Main navigation"><a href="#how-to-play">How to play</a></nav>
   </header>
-  <main class="home-wrap">
-    <section class="home-hero" id="home" aria-labelledby="home-title">
-      <div class="home-intro">
-        <p class="kicker">Bag Breach</p>
-        <h1 id="home-title">Draft Night</h1>
-        <p class="home-lede">Draft five coins. Plant the bag or stop the breach.</p>
-        <form id="f-create" class="home-play">
-          <div class="home-actions">
-            <button class="btn primary" type="submit" value="solo" id="play-bot">Play Bag Breach</button>
-            <button class="btn" type="submit" value="room" id="create-room">Draft with a friend</button>
-          </div>
-          <p class="home-play-note" id="home-play-note">With a friend, you draft together. The arena is solo practice for each of you against Bot 1.</p>
-          <label class="home-name">Your name <input name="name" maxlength="18" placeholder="Optional" autocomplete="nickname"></label>
+  <main>
+    <section class="hv-hero" aria-labelledby="home-title">
+      <div class="hv-copy">
+        <p class="hv-kicker"><span class="hv-tag">Bag Breach</span> 5 v 5 · real Pump.fun coins</p>
+        <h1 id="home-title">Draft your best five. Take on the trenches.</h1>
+        <p class="hv-lede">Pick five real meme coins, switch between them on the field, and plant the bag on Bot 1's squad. Bigger caps swing bigger red candles.</p>
+        <form id="f-create" class="hv-play">
+          <button class="btn primary hv-cta" type="submit" value="solo" id="play-bot">Play Bag Breach</button>
+          <button class="btn hv-alt" type="submit" value="room" id="create-room">Draft with a friend</button>
         </form>
+        <p class="home-play-note" id="home-play-note">With a friend, you draft together. The arena is solo practice for each of you against Bot 1.</p>
         <div id="home-resume" class="home-resume" hidden></div>
       </div>
-      <aside class="home-feature" aria-label="Draft board preview">
-        <div class="home-feature-head"><b>On the board</b><a href="#coins">All coins ↓</a></div>
-        <div id="home-featured" class="home-featured"></div>
-      </aside>
+      <figure class="hv-replay" id="replay">
+        <div class="hv-screen">
+          <img id="replay-still" src="/media/home-play.jpg" alt="Bag Breach in play: the Runner carries the bag up A Long with two teammates beside it" width="1280" height="720" decoding="async">
+          <video id="replay-video" muted playsinline loop preload="none" poster="/media/home-play.jpg" aria-label="Replay of one Bag Breach play: switch to the Runner, push A Long with the squad, plant the bag" hidden></video>
+          <div class="hv-bug" aria-hidden="true"><b>Replay</b><span id="replay-step">Switch · Push · Plant</span></div>
+          <button class="hv-pp" id="replay-toggle" type="button" aria-pressed="false" hidden>Pause</button>
+        </div>
+        <figcaption>
+          <ol class="hv-steps" id="replay-steps">
+            <li data-t="0"><b>Switch</b> to your Runner and take the bag</li>
+            <li data-t="4"><b>Push</b> A Long with two teammates beside you</li>
+            <li data-t="11"><b>Plant</b> on Site A while the squad holds</li>
+          </ol>
+        </figcaption>
+      </figure>
     </section>
-    <section class="home-section" id="coins" aria-labelledby="coins-title">
-      <div class="home-section-head"><h2 id="coins-title">The board</h2><p id="home-board-status" role="status">Loading the draft board…</p></div>
-      <div class="home-board" id="home-board"></div>
+
+    <section class="hv-roles" aria-labelledby="roles-title">
+      <div class="hv-head"><h2 id="roles-title">Role decides the job. Market cap decides the candle.</h2>
+        <p>The draft board is the latest Pump.fun coins, checked on Solana. The top four caps swing a Red Sweep; the cheapest six still carry the bag and hold the site.</p></div>
+      <div class="hv-role-grid">
+        <article class="hv-role"><span class="role r-Runner">Runner</span><h3>Gets the bag there</h3><p>Fastest coin on the field, plants 35% faster.</p><p class="hv-candle"><i class="tier-dot wick"></i><b>Wick</b> quick candle that marks a defender for your squad</p></article>
+        <article class="hv-role"><span class="role r-Brawler">Brawler</span><h3>Wins the doorway</h3><p>Most damage inside 5 m. Leads the push.</p><p class="hv-candle"><i class="tier-dot sweep"></i><b>Red Sweep</b> 3 m blast after a 1 s windup, two a round</p></article>
+        <article class="hv-role"><span class="role r-Anchor">Anchor</span><h3>Holds the site</h3><p>Takes 40% less damage standing still. Defuses faster.</p><p class="hv-candle"><i class="tier-dot flush"></i><b>Flush</b> three-candle burst down the lane</p></article>
+      </div>
     </section>
-    <section class="home-section" id="how-to-play" aria-labelledby="rules-title">
-      <div class="home-section-head"><h2 id="rules-title">How to play</h2></div>
+
+    <section class="hv-how" id="how-to-play" aria-labelledby="rules-title">
+      <div class="hv-head"><h2 id="rules-title">How to play</h2></div>
       <ol class="home-rules">
-        <li><b>Draft your five</b><p>Snake order against Bot 1, 25 seconds a pick. Every coin plays one of five roles: Runner, Entry, Brawler, Anchor or Marksman. Mix them.</p></li>
-        <li><b>Check the Starting Five</b><p>Both lineups lock after pick ten. See what each role does before you go in.</p></li>
-        <li><b>Play Bag Breach</b><p>Attack first: carry the bag to Site A or B and plant it. Then swap sides and stop the breach. A split score plays one short deciding round.</p></li>
+        <li><b>Draft your five</b><p>Snake order against Bot 1, 25 seconds a pick. Each card shows its role, its tier and the red candle it brings. A five can hold two Red Sweeps.</p></li>
+        <li><b>Check the Starting Five</b><p>Both lineups lock after pick ten, with every coin's candle and its tradeoff.</p></li>
+        <li><b>Play Bag Breach</b><p>Attack first: switch between your five, send the squad and plant at Site A or B. Then swap sides and stop the breach. A split score plays one short deciding round.</p></li>
       </ol>
     </section>
   </main>
@@ -93,7 +106,8 @@
     <p class="kicker">Room open</p>
     <h2 id="lobby-title">Send this invite</h2>
     <div class="invite-row"><input id="invite-url" readonly aria-label="Invite link"><button class="btn primary" id="copy-invite" type="button">Copy</button></div>
-    <p class="muted">One seat left. The draft starts when they join, 40 seconds a pick. You draft together; the arena after is solo practice for each of you against Bot 1.</p>
+    <form class="lobby-name" id="f-name"><label>Your name <input id="lobby-name" name="name" maxlength="18" placeholder="Optional" autocomplete="nickname"></label><button class="btn" type="submit">Save</button></form>
+    <p class="muted">One seat left. The draft starts when they join: 40 seconds a pick, the latest Pump.fun board, held for the whole room. You draft together; the arena after is solo practice for each of you against Bot 1.</p>
   </section>
 
   <div class="fo-grid" id="fo-grid">
