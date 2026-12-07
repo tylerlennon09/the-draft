@@ -27,6 +27,33 @@ body.bb #bg { display: none; }
 .bb-progress i { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(90deg, var(--p0), var(--p1)); }
 .bb-progress span { position: relative; display: block; font: 800 12px/22px var(--body); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.85), 0 0 6px rgba(0,0,0,.6); }
 .bb-progress.bad i { background: var(--bad); }
+.bb-next { font: 700 13px/1.25 var(--body); color: var(--ink); background: #121612d9; border-radius: 8px; padding: 4px 10px; max-width: min(460px, 80vw); }
+.bb-next:empty { display: none; }
+
+/* First-round prompts: three short steps that tick off as you do them. Full controls stay under ? / H. */
+.bb-coach { position: absolute; left: 50%; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 76px); transform: translateX(-50%); margin: 0; padding: 0; list-style: none; display: flex; gap: 8px; pointer-events: none; align-items: stretch; }
+.bb-coach li { display: flex; flex-direction: column; gap: 2px; min-width: 150px; max-width: 230px; padding: 8px 12px; border-radius: 12px; background: var(--panel-strong); border: 1px solid var(--p0); box-shadow: 0 6px 20px #0008; transition: opacity .4s, transform .4s; }
+.bb-coach li b { font: 900 12px/1 var(--body); text-transform: uppercase; letter-spacing: .08em; color: var(--p0); }
+.bb-coach li span { font: 700 14px/1.25 var(--body); }
+.bb-coach li.done { opacity: .45; border-color: var(--line); }
+.bb-coach li.done b::after { content: ' ✓'; }
+.bb-coach li.more { min-width: 0; border-style: dashed; border-color: var(--line); justify-content: center; }
+.bb-coach li.more span { font-size: 12px; color: var(--muted); font-weight: 600; }
+
+/* Move preview confirm (touch) */
+.bb-confirm { position: absolute; left: 50%; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 76px); transform: translateX(-50%); display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 14px; background: var(--panel-strong); border: 1px solid var(--p0); box-shadow: 0 6px 20px #0008; }
+.bb-confirm span { font-weight: 800; font-size: 13px; }
+.bb-confirm .btn, .bb-confirm .chip-btn { min-height: 44px; white-space: nowrap; }
+
+/* Incoming fire: a red edge flash when you are hit and arrows at the screen edge toward the shooter */
+.bb-hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 90px 20px #ff6a4d; transition: opacity .35s; }
+.bb-hurt.on { opacity: .55; transition: none; }
+.bb-incoming { position: absolute; inset: 0; pointer-events: none; }
+.bb-incoming i { position: absolute; width: 0; height: 0; border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 26px solid #ff6a4d; filter: drop-shadow(0 0 6px #000); transform-origin: 50% 50%; }
+.bb-float { position: absolute; transform: translate(-50%, -100%); font: 900 14px/1 var(--body); color: #fff; text-shadow: 0 1px 2px #000, 0 0 6px #000; pointer-events: none; white-space: nowrap; animation: floatUp .8s ease-out forwards; }
+.bb-float.hit { color: #ffe0b8; } .bb-float.mine { color: #d8ffe4; } .bb-float.hurt { color: #ff8f78; } .bb-float.blocked { color: #b8b9ad; font-size: 12px; }
+@keyframes floatUp { to { transform: translate(-50%, -190%); opacity: 0; } }
+.bag-btn { border-color: var(--p1); color: #ffe3c2; }
 
 .bb-feed { position: absolute; left: max(8px, env(safe-area-inset-left)); top: calc(max(8px, env(safe-area-inset-top)) + 56px); margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; max-width: min(330px, 46vw); pointer-events: none; }
 .bb-feed li { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: 12px; animation: feedIn .25s ease-out; }
@@ -43,6 +70,7 @@ body.bb #bg { display: none; }
 .bb-tag .hp { width: 44px; height: 4px; border-radius: 2px; background: #00000099; overflow: hidden; }
 .bb-tag .hp i { display: block; height: 100%; background: var(--p0); }
 .bb-tag.enemy .hp i { background: var(--p1); }
+.bb-tag .you { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: #f4efe4; color: #13201a; }
 .bb-tag .bag { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--p1); color: #241507; }
 .bb-tag.out b { opacity: .55; text-decoration: line-through; }
 .bb-tag .act { font-size: 10px; color: var(--p1); }
@@ -62,6 +90,10 @@ body.bb #bg { display: none; }
 .bb-unit small { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bb-unit .hpbar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: #00000088; overflow: hidden; } .bb-unit .hpbar i { display: block; height: 100%; background: var(--p0); }
 .bb-unit[aria-pressed=true] { border-color: var(--p0); box-shadow: inset 0 0 0 1px var(--p0); background: #233128; }
+.bb-unit.carrier { border-color: var(--p1); box-shadow: inset 0 0 0 1px var(--p1); }
+.bb-unit.carrier b::before { content: "BAG "; color: var(--p1); font-size: 9px; letter-spacing: .04em; }
+.bb-me .has-bag { color: var(--p1); font-weight: 800; }
+.bb-tag .flags { display: flex; gap: 3px; }
 .bb-unit:disabled { opacity: .45; } .bb-unit:disabled b { text-decoration: line-through; }
 .bb-unit kbd { font-size: 9px; }
 .bb-orders { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 300px; }
@@ -100,7 +132,7 @@ kbd { font: 700 10px/1 var(--body); padding: 2px 4px; border-radius: 4px; border
 .result-rounds { padding-left: 18px; color: var(--muted); font-size: 13px; }
 
 @keyframes pulse { to { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .bb-clock.low { animation: none; } .bb-feed li { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .bb-clock.low { animation: none; } .bb-feed li { animation: none; } .bb-float { animation-duration: .01s; } .bb-hurt { transition: none; } }
 
 @media (max-width: 1180px) and (min-width: 761px) { .bb-dock { grid-template-columns: minmax(0, 1fr) auto; } .bb-me { display: none; } }
 /* Phones: roster on top, sticks at the thumbs, minimap small. */
@@ -134,4 +166,13 @@ kbd { font: 700 10px/1 var(--body); padding: 2px 4px; border-radius: 4px; border
   .dialog-actions { flex-direction: column-reverse; align-items: stretch; }
   .dialog-actions .btn { width: 100%; }
   .bb-tag b { font-size: 10px; max-width: 70px; }
+  .bb-next { font-size: 12px; text-align: left; padding: 3px 8px; }
+  /* phones: only the steps still to do, in a short stack just above the thumbs */
+  .bb-coach { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); transform: none; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 250px); flex-direction: column; gap: 4px; align-items: stretch; }
+  .bb-coach li { max-width: none; min-width: 0; padding: 5px 10px; flex-direction: row; align-items: baseline; gap: 8px; }
+  .bb-coach li.done, .bb-coach li.more { display: none; }
+  .bb-coach li b { flex: 0 0 auto; min-width: 46px; }
+  .bb-coach li span { font-size: 13px; }
+  body.coaching .bb-feed { display: none; }
+  .bb-confirm { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); transform: none; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 250px); justify-content: space-between; }
 }

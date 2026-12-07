@@ -88,15 +88,17 @@ function findPath(from, to) {
 function walkable(a, b) { const n = Math.ceil(a.distanceTo(b) / (CELL * .5)); for (let s = 1; s <= n; s++) { const t = s / n; const [i, j] = toCell(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t); if (!open(i, j)) return false; } return true; }
 
 // segment vs box (2D slab test); used for sight (tall boxes) and cover (waist boxes near the target)
-function segHits(ax, az, bx, bz, b, pad = 0) {
+/** Entry point (0..1 along a→b) of the segment into box b, or -1 when it misses. */
+function segT(ax, az, bx, bz, b, pad = 0) {
   let t0 = 0, t1 = 1; const dx = bx - ax, dz = bz - az;
   for (const [p, d, lo, hi] of [[ax, dx, b.minX - pad, b.maxX + pad], [az, dz, b.minZ - pad, b.maxZ + pad]]) {
-    if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) return false; continue; }
+    if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) return -1; continue; }
     let ta = (lo - p) / d, tb = (hi - p) / d; if (ta > tb) [ta, tb] = [tb, ta];
-    t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return false;
+    t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return -1;
   }
-  return true;
+  return t0;
 }
+const segHits = (ax, az, bx, bz, b, pad = 0) => segT(ax, az, bx, bz, b, pad) >= 0;
 const TALLS = BOXES.filter((b) => b.tall), WAISTS = BOXES.filter((b) => !b.tall);
 const sees = (a, b) => !TALLS.some((box) => segHits(a.x, a.z, b.x, b.z, box));
 /** Waist-high cover between shooter and target, within 2.2 m of the target. */
@@ -143,10 +145,12 @@ Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 22, bottom: -22, n
 scene.add(sun);
 
 const COL = { mint: 0xa7d9b5, sand: 0xe6ba87, bad: 0xff6a4d, out: 0x4b514a };
+const landmarkBlink = [];
+const SITE_COL = { A: { hex: 0xe6ba87, css: '#e6ba87' }, B: { hex: 0xb9dcc4, css: '#b9dcc4' } };
 function groundTexture() {
   const c = document.createElement('canvas'); c.width = 1536; c.height = 1088; const g = c.getContext('2d');
   const sx = c.width / (MAP.maxX - MAP.minX), sz = c.height / (MAP.maxZ - MAP.minZ), X = (x) => (x - MAP.minX) * sx, Z = (z) => (z - MAP.minZ) * sz;
-  g.fillStyle = '#2b312a'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#262b25'; g.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? '255,255,255' : '0,0,0'},${Math.random() * .035})`; g.fillRect(Math.random() * c.width, Math.random() * c.height, 3 + Math.random() * 14, 3 + Math.random() * 14); }
   g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 2;
   for (let x = MAP.minX; x <= MAP.maxX; x += 2) { g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), c.height); g.stroke(); }
@@ -154,28 +158,121 @@ function groundTexture() {
   // lanes and zones
   g.fillStyle = 'rgba(167,217,181,.06)'; g.fillRect(X(-24), Z(-5), X(-15) - X(-24), Z(5) - Z(-5));
   g.fillStyle = 'rgba(230,186,135,.06)'; g.fillRect(X(20.5), Z(-5), X(24) - X(20.5), Z(5) - Z(-5));
+  // sites: A is warm (sand, hazard stripes), B is cool (sage, tiles)
   for (const [k, s] of Object.entries(SITES)) {
-    g.fillStyle = 'rgba(230,186,135,.13)'; g.beginPath(); g.arc(X(s.x), Z(s.z), SITE_R * sx, 0, 7); g.fill();
-    g.strokeStyle = 'rgba(230,186,135,.75)'; g.lineWidth = 6; g.setLineDash([22, 14]); g.beginPath(); g.arc(X(s.x), Z(s.z), SITE_R * sx, 0, 7); g.stroke(); g.setLineDash([]);
-    g.fillStyle = 'rgba(244,239,228,.55)'; g.font = `900 ${Math.round(4 * sx)}px Arial Black, Impact, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(k, X(s.x), Z(s.z));
+    const col = SITE_COL[k];
+    g.save(); g.beginPath(); g.arc(X(s.x), Z(s.z), SITE_R * sx, 0, 7); g.clip();
+    if (k === 'A') { g.fillStyle = 'rgba(230,186,135,.16)'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = 'rgba(230,186,135,.22)'; g.lineWidth = 10; for (let d = -c.height; d < c.width; d += 30) { g.beginPath(); g.moveTo(d, 0); g.lineTo(d + c.height, c.height); g.stroke(); } }
+    else { g.fillStyle = 'rgba(167,217,181,.12)'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = 'rgba(207,227,212,.2)'; g.lineWidth = 3; for (let x = 0; x < c.width; x += sx) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, c.height); g.stroke(); } for (let z = 0; z < c.height; z += sz) { g.beginPath(); g.moveTo(0, z); g.lineTo(c.width, z); g.stroke(); } }
+    g.restore();
+    g.strokeStyle = col.css; g.lineWidth = 8; g.setLineDash([22, 14]); g.beginPath(); g.arc(X(s.x), Z(s.z), SITE_R * sx, 0, 7); g.stroke(); g.setLineDash([]);
+    g.fillStyle = col.css; g.globalAlpha = .7; g.font = `900 ${Math.round(4 * sx)}px Arial Black, Impact, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(k, X(s.x), Z(s.z)); g.globalAlpha = 1;
   }
+  // painted routes out of the attack spawn: A long, mid (splitting to A and B), B long
+  const route = (pts, css, label, at = 0) => {
+    g.strokeStyle = css; g.lineWidth = 7; g.globalAlpha = .55; g.setLineDash([26, 18]); g.lineCap = 'round';
+    g.beginPath(); pts.forEach(([x, z], n) => (n ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)))); g.stroke(); g.setLineDash([]);
+    g.globalAlpha = .8; g.fillStyle = css;
+    for (let n = 1; n < pts.length; n++) {
+      const [ax, az] = pts[n - 1], [bx, bz] = pts[n], len = Math.hypot(bx - ax, bz - az), a = Math.atan2(Z(bz) - Z(az), X(bx) - X(ax));
+      for (let d = 2.2; d < len - .6; d += 4.5) { const t = d / len; g.save(); g.translate(X(ax + (bx - ax) * t), Z(az + (bz - az) * t)); g.rotate(a); g.beginPath(); g.moveTo(16, 0); g.lineTo(-10, -14); g.lineTo(-4, 0); g.lineTo(-10, 14); g.closePath(); g.fill(); g.restore(); }
+    }
+    if (label) { const [x, z] = pts[at]; g.globalAlpha = .9; g.font = `900 ${Math.round(1.15 * sx)}px Arial Black, Impact, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = 'rgba(20,24,20,.85)'; g.strokeText(label, X(x) + 8, Z(z) - .9 * sz); g.fillText(label, X(x) + 8, Z(z) - .9 * sz); }
+    g.globalAlpha = 1; g.lineCap = 'butt';
+  };
+  for (const [k, sgn] of [['A', -1], ['B', 1]]) {
+    const css = SITE_COL[k].css;
+    route([[-19.6, 5.2 * sgn], [-17, 11.6 * sgn], [-13.6, 13.6 * sgn], [-9.6, 16 * sgn], [-3, 15.6 * sgn], [8, 15.5 * sgn], [12.5, 15.5 * sgn], [14.9, 13.9 * sgn]], css, `${k} LONG →`);
+    route([[8, 0], [11.4, 3.8 * sgn], [13, 7.2 * sgn], [14.8, 9.2 * sgn]], css, `${k}`, 1);
+  }
+  route([[-19.4, 0], [-13.6, 0], [-3, -1.5], [3, -1.5], [8, 0]], 'rgba(244,239,228,.9)', 'MID →');
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP.maxX - MAP.minX, MAP.maxZ - MAP.minZ), new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: .95 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const skirt = new THREE.Mesh(new THREE.PlaneGeometry(140, 120), new THREE.MeshStandardMaterial({ color: 0x1a1e19 })); skirt.rotation.x = -Math.PI / 2; skirt.position.y = -.02; scene.add(skirt);
+// Walls are pale concrete with a dark footing and a light cap; waist cover takes a shape by where it sits
+// (crates on Site A, sandbags on Site B, barriers in mid, barrels on the connector). Collision is always the box.
 const boxMeshes = [];
+const mesh = (geom, mat, x, y, z, parent) => { const m = new THREE.Mesh(geom, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m; };
+const stdMat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: .85, transparent: true, opacity: 1, ...extra });
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x141814, transparent: true, opacity: .55 });
+function coverKind(b) {
+  const site = Object.keys(SITES).find((k) => Math.hypot(b.x - SITES[k].x, b.z - SITES[k].z) < 5.2);
+  if (site === 'A') return 'crates';
+  if (site === 'B') return 'sandbags';
+  if (b.x > 8 && Math.abs(b.z) < 2) return 'barrels';
+  if (Math.max(b.w, b.d) >= 2.2) return 'barrier';
+  return Math.abs(b.z) > 10 ? 'crates' : 'barrier';
+}
 for (const b of BOXES) {
-  const mat = new THREE.MeshStandardMaterial({ color: b.tall ? 0x59615a : 0x8a6f4c, roughness: .85, transparent: true, opacity: 1 });
-  const m = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), mat); m.position.set(b.x, b.h / 2, b.z); m.castShadow = m.receiveShadow = true; scene.add(m);
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(b.w + .04, .08, b.d + .04), new THREE.MeshStandardMaterial({ color: b.tall ? 0x7d877e : 0xb08f63, transparent: true })); cap.position.set(b.x, b.h + .04, b.z); scene.add(cap);
-  boxMeshes.push({ b, mats: [mat, cap.material] });
+  const grp = new THREE.Group(); grp.position.set(b.x, 0, b.z); scene.add(grp); const mats = [];
+  if (b.tall) {
+    // site entrance walls carry the site's colour band
+    const site = Math.abs(b.x - 11) < .1 ? (b.z < 0 ? 'A' : 'B') : null;
+    const wall = stdMat(0x6f776d); mats.push(wall);
+    const body = mesh(new THREE.BoxGeometry(b.w, b.h, b.d), wall, 0, b.h / 2, 0, grp);
+    const foot = stdMat(0x3c423b); mats.push(foot); mesh(new THREE.BoxGeometry(b.w + .06, .35, b.d + .06), foot, 0, .175, 0, grp);
+    const cap = stdMat(site ? SITE_COL[site].hex : 0x9aa396); mats.push(cap); mesh(new THREE.BoxGeometry(b.w + .1, site ? .3 : .12, b.d + .1), cap, 0, b.h + (site ? .15 : .06), 0, grp);
+    const lines = new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry), edgeMat); lines.position.y = b.h / 2; grp.add(lines);
+  } else {
+    const kind = coverKind(b), long = b.w >= b.d, L = Math.max(b.w, b.d), S = Math.min(b.w, b.d), rot = long ? 0 : Math.PI / 2;
+    const inner = new THREE.Group(); inner.rotation.y = rot; grp.add(inner);
+    if (kind === 'crates') {
+      const wood = stdMat(0x9a7647), dark = stdMat(0x5e472a); mats.push(wood, dark);
+      const n = Math.max(1, Math.round(L / S));
+      for (let i = 0; i < n; i++) { const x = (i + .5) * L / n - L / 2; mesh(new THREE.BoxGeometry(L / n - .06, b.h, S), wood, x, b.h / 2, 0, inner); mesh(new THREE.BoxGeometry(L / n - .02, .1, S + .04), dark, x, b.h * .5, 0, inner); mesh(new THREE.BoxGeometry(L / n - .02, .08, S + .04), dark, x, b.h - .04, 0, inner); }
+      if (L < 1.7) { mesh(new THREE.BoxGeometry(S * .7, .5, S * .7), wood, 0, b.h + .25, 0, inner).rotation.y = .5; }
+    } else if (kind === 'sandbags') {
+      const bagM = stdMat(0xb8a27a, { roughness: .95 }); mats.push(bagM);
+      const rows = 3, per = Math.max(2, Math.round(L / .55));
+      for (let r = 0; r < rows; r++) for (let i = 0; i < per - (r % 2); i++) { const s = mesh(new THREE.SphereGeometry(.5, 10, 6), bagM, (i + .5 + (r % 2) * .5) * L / per - L / 2, .2 + r * .34, 0, inner); s.scale.set(L / per * 1.05, .42, S * 1.1); }
+    } else if (kind === 'barrels') {
+      const steel = stdMat(0x667b6a, { metalness: .3, roughness: .5 }), ringM = stdMat(0x3c4a3f); mats.push(steel, ringM);
+      const n = Math.max(1, Math.round(L / S));
+      for (let i = 0; i < n; i++) { const x = (i + .5) * L / n - L / 2; mesh(new THREE.CylinderGeometry(S * .48, S * .48, b.h, 16), steel, x, b.h / 2, 0, inner); mesh(new THREE.TorusGeometry(S * .48, .03, 6, 20), ringM, x, b.h * .7, 0, inner).rotation.x = Math.PI / 2; }
+    } else {
+      // jersey barrier: a tapered concrete profile
+      const shape = new THREE.Shape(); const w0 = S / 2, w1 = S * .22;
+      shape.moveTo(-w0, 0); shape.lineTo(w0, 0); shape.lineTo(w0 * .8, .3); shape.lineTo(w1, b.h); shape.lineTo(-w1, b.h); shape.lineTo(-w0 * .8, .3); shape.closePath();
+      const geom = new THREE.ExtrudeGeometry(shape, { depth: L, bevelEnabled: false }); geom.translate(0, 0, -L / 2); geom.rotateY(Math.PI / 2);
+      const conc = stdMat(0xa9aea2); mats.push(conc); mesh(geom, conc, 0, 0, 0, inner);
+      const stripe = stdMat(0xe6ba87); mats.push(stripe); mesh(new THREE.BoxGeometry(L * .3, .12, S * .5), stripe, 0, b.h - .06, 0, inner);
+    }
+  }
+  boxMeshes.push({ b, mats });
 }
 const rim = new THREE.MeshStandardMaterial({ color: 0x3a413a });
 for (const [x, z, w, d] of [[0, MAP.minZ - .3, 49.2, .6], [0, MAP.maxZ + .3, 49.2, .6], [MAP.minX - .3, 0, .6, 34.6], [MAP.maxX + .3, 0, .6, 34.6]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, d), rim); m.position.set(x, .7, z); m.receiveShadow = true; scene.add(m); }
-// site beacons
-for (const [k, s] of Object.entries(SITES)) {
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, 3.2, 8), new THREE.MeshStandardMaterial({ color: 0xe6ba87, emissive: 0x5a3a12 })); post.position.set(s.x + (k === 'A' ? 2.6 : 2.6), 1.6, s.z + (k === 'A' ? -2 : 2)); post.castShadow = true; scene.add(post);
+
+// Landmarks: a water tower behind Site A, a radio mast behind Site B, and lettered signboards on each site's entrance wall.
+function letterTexture(text, bg, fg) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, 256, 256); g.strokeStyle = fg; g.lineWidth = 14; g.strokeRect(10, 10, 236, 236);
+  g.fillStyle = fg; g.font = `900 ${text.length > 1 ? 70 : 190}px Arial Black, Impact, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 140);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function signboard(k, x, z, size, y) {
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: letterTexture(k, '#1b201a', SITE_COL[k].css), side: THREE.DoubleSide }));
+  s.position.set(x, y, z); s.rotation.x = -.55; scene.add(s); return s;
+}
+{
+  // Site A: water tower (sand), past the north-east corner
+  const A = new THREE.Group(); A.position.set(26.4, 0, -14.2); scene.add(A);
+  const legM = new THREE.MeshStandardMaterial({ color: 0x59615a, roughness: .7 }), tankM = new THREE.MeshStandardMaterial({ color: 0xe6ba87, roughness: .6 });
+  for (const [dx, dz] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) mesh(new THREE.CylinderGeometry(.12, .16, 6, 8), legM, dx, 3, dz, A);
+  mesh(new THREE.CylinderGeometry(1.9, 1.9, 2.4, 24), tankM, 0, 7.2, 0, A); mesh(new THREE.ConeGeometry(2.1, 1.1, 24), legM, 0, 8.95, 0, A);
+  signboard('A', 26.4, -12.1, 2.2, 7.2);
+  // Site B: radio mast (sage) with a blinking top light, past the south-east corner
+  const B = new THREE.Group(); B.position.set(26.4, 0, 14.2); scene.add(B);
+  const mastM = new THREE.MeshStandardMaterial({ color: 0xb9dcc4, roughness: .5, metalness: .2 });
+  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; const leg = mesh(new THREE.CylinderGeometry(.07, .12, 10, 6), mastM, Math.cos(a) * .55, 5, Math.sin(a) * .55, B); leg.rotation.set(Math.sin(a) * .05, 0, -Math.cos(a) * .05); }
+  for (let y = 1; y < 10; y += 1.6) mesh(new THREE.TorusGeometry(.6 - y * .03, .04, 4, 3), mastM, 0, y, 0, B).rotation.x = Math.PI / 2;
+  mesh(new THREE.BoxGeometry(2.2, .5, .5), new THREE.MeshStandardMaterial({ color: 0x667b6a }), 0, 6.5, .2, B);
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(.25, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff6a4d })); beacon.position.y = 10.2; B.add(beacon); landmarkBlink.push(beacon);
+  signboard('B', 26.4, 12.1, 2.2, 5.2);
+  // lettered boards on the site entrance walls, readable from the lanes and mid
+  signboard('A', 11, -11, 1.5, 3.9); signboard('B', 11, 11, 1.5, 3.9);
 }
 
 // ======================= UNITS =======================
@@ -191,7 +288,7 @@ function artTexture(card) {
 const geo = {
   body: new THREE.CapsuleGeometry(.36, .62, 6, 14), coin: new THREE.CylinderGeometry(.56, .56, .16, 40), rimGeo: new THREE.TorusGeometry(.56, .045, 8, 40),
   ring: new THREE.RingGeometry(.62, .8, 40), diamond: new THREE.RingGeometry(.6, .82, 4), shadow: new THREE.CircleGeometry(.62, 24), nose: new THREE.ConeGeometry(.13, .34, 10),
-  chevron: new THREE.ConeGeometry(.22, .38, 3), bag: new THREE.BoxGeometry(.5, .42, .3), strap: new THREE.BoxGeometry(.52, .08, .32),
+  chevron: new THREE.ConeGeometry(.22, .38, 3), halo: new THREE.RingGeometry(.92, 1.12, 6), bag: new THREE.BoxGeometry(.5, .42, .3), strap: new THREE.BoxGeometry(.52, .08, .32),
 };
 const shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .38, depthWrite: false });
 let units = [];
@@ -203,7 +300,7 @@ function makeUnit(card, side, i) {
   base.rotation.x = -Math.PI / 2; base.position.y = .04; if (!ally) base.rotation.z = Math.PI / 4;
   const bodyMat = new THREE.MeshStandardMaterial({ color, roughness: .55, metalness: .05 });
   const body = new THREE.Mesh(geo.body, bodyMat); body.position.y = .72; body.castShadow = true;
-  const coinGroup = new THREE.Group(); coinGroup.position.y = 1.72;
+  const coinGroup = new THREE.Group(); coinGroup.position.y = 1.72; coinGroup.rotation.order = 'YXZ'; coinGroup.scale.setScalar(1.2);
   const art = new THREE.MeshStandardMaterial({ map: artTexture(card), roughness: .5 });
   const edge = new THREE.MeshStandardMaterial({ color: 0xc9a14a, metalness: .6, roughness: .35 });
   const coin = new THREE.Mesh(geo.coin, [edge, art, art]); coin.rotation.x = Math.PI / 2; coin.castShadow = true;
@@ -213,14 +310,15 @@ function makeUnit(card, side, i) {
   const facing = new THREE.Group(); facing.add(nose);
   const bag = new THREE.Group(); const bagBox = new THREE.Mesh(geo.bag, new THREE.MeshStandardMaterial({ color: 0xd8a24a, roughness: .7 })); const strap = new THREE.Mesh(geo.strap, new THREE.MeshStandardMaterial({ color: 0x3b2a14 }));
   strap.position.y = .05; bag.add(bagBox, strap); bag.position.set(0, .95, -.42); bag.visible = false; bagBox.castShadow = true; facing.add(bag);
-  const chevron = new THREE.Mesh(geo.chevron, new THREE.MeshBasicMaterial({ color: COL.mint })); chevron.rotation.x = Math.PI; chevron.position.y = 2.65; chevron.visible = false;
-  g.add(shadow, base, body, facing, coinGroup, chevron);
+  const chevron = new THREE.Mesh(geo.chevron, new THREE.MeshBasicMaterial({ color: 0xf4efe4 })); chevron.rotation.x = Math.PI; chevron.position.y = 2.75; chevron.scale.setScalar(1.35); chevron.visible = false;
+  const halo = new THREE.Mesh(geo.halo, new THREE.MeshBasicMaterial({ color: COL.sand, side: THREE.DoubleSide, transparent: true, opacity: .9, depthWrite: false })); halo.rotation.x = -Math.PI / 2; halo.position.y = .05; halo.visible = false;
+  g.add(shadow, base, halo, body, facing, coinGroup, chevron);
   scene.add(g);
   const tag = document.createElement('div'); tag.className = `bb-tag ${ally ? 'ally' : 'enemy'}`;
-  tag.innerHTML = `<span class="act"></span><span class="bag" hidden>BAG</span><b>$${esc(card.ticker)}</b><span class="hp"><i></i></span>`;
+  tag.innerHTML = `<span class="act"></span><span class="flags"><span class="you" hidden>YOU</span><span class="bag" hidden>BAG</span></span><b>$${esc(card.ticker)}</b><span class="hp"><i></i></span>`;
   $('#labels').append(tag);
   return {
-    card, side, i, role, hp: role.hp, maxHp: role.hp, alive: true, g, body, bodyMat, base, coinGroup, facing, bag, chevron, tag,
+    card, side, i, role, hp: role.hp, maxHp: role.hp, alive: true, g, body, bodyMat, base, coinGroup, facing, bag, chevron, halo, tag,
     pos: g.position, vel: new THREE.Vector3(), aim: new THREE.Vector3(1, 0, 0), path: [], pathGoal: null, repath: 0,
     order: { kind: ally ? 'escort' : 'hold', point: null }, goal: null, cd: Math.random() * .3, focus: null, seenAt: -99, react: 0,
     acting: null, flash: 0, still: 0, lastHitBy: null,
@@ -256,7 +354,9 @@ function sfx(kind) {
 function setMute(v) { muted = v; localStorage.setItem('bb:mute', v ? '1' : '0'); $('#mute').textContent = v ? 'Sound off' : 'Sound on'; $('#mute').setAttribute('aria-pressed', String(v)); }
 
 // ======================= FEED / UI =======================
+const feedLog = [];
 function feed(text, cls = '') {
+  if (round) { feedLog.push(`${round.n}:${fmt(round.clock)} ${text}`); if (feedLog.length > 300) feedLog.shift(); }
   const li = document.createElement('li'); li.textContent = text; li.className = cls;
   const f = $('#feed'); f.prepend(li); while (f.children.length > 4) f.lastChild.remove();
   setTimeout(() => li.remove(), 7000);
@@ -280,9 +380,15 @@ function paintUI() {
     b.querySelector('small').innerHTML = `<kbd>${u.i + 1}</kbd> ${u.alive ? esc(u === me ? 'You' : orderLabel(u)) : 'Out'}`;
   }
   if (me) {
-    $('#me').innerHTML = `${me.card.art ? `<img src="${esc(me.card.art)}" alt="">` : '<span class="art"></span>'}<b>$${esc(me.card.ticker)} · ${esc(me.role.label)}</b><small>${esc(me.role.short)} · ${Math.ceil(me.hp)}/${me.maxHp} HP</small><span class="hpbar"><i style="width:${me.hp / me.maxHp * 100}%"></i></span>`;
+    $('#me').innerHTML = `${me.card.art ? `<img src="${esc(me.card.art)}" alt="">` : '<span class="art"></span>'}<b>You · $${esc(me.card.ticker)} · ${esc(me.role.label)}</b><small>${bag?.carrier === me ? '<span class="has-bag">Carrying the bag</span> · ' : ''}${esc(me.role.short)} · ${Math.ceil(me.hp)}/${me.maxHp} HP</small><span class="hpbar"><i style="width:${me.hp / me.maxHp * 100}%"></i></span>`;
   }
   $('#drop').hidden = !(bag?.carrier === me && me?.alive);
+  // phones get a short label (the Next line names the teammate); desktop names them and shows the key
+  const pl = passLabel(), pass = $('#pass'); pass.hidden = !pl;
+  if (pl) { const short = innerWidth < 761 ? pl.replace(/ (to|from) \$\S+$/, '').replace(/^\$\S+ is coming$/, 'Bag coming') : pl; const html = `${esc(short)} ${touchUI ? '' : '<kbd>F</kbd>'}`; if (pass.innerHTML !== html) pass.innerHTML = html; pass.title = pl; }
+  const anchor = bag?.carrier?.side === 0 && bag.carrier !== me ? `$${bag.carrier.card.ticker}` : 'you';
+  $('#escort-who').textContent = round?.attack === 0 ? anchor : 'you';
+  for (const b of $('#roster').children) b.classList.toggle('carrier', bag?.carrier?.side === 0 && bag.carrier.i === Number(b.dataset.i));
   const kinds = new Set(units.filter((u) => u.side === 0 && u.alive && u !== me).map((u) => u.order.kind));
   for (const b of document.querySelectorAll('[data-order]')) b.setAttribute('aria-pressed', String(b.dataset.order === 'move' ? moveArmed || (kinds.size === 1 && kinds.has('move')) : kinds.size === 1 && kinds.has(b.dataset.order)));
 }
@@ -305,9 +411,9 @@ function startRound(spec) {
   // the bag starts with the attackers' fastest coin
   const attackers = units.filter((u) => u.side === round.attack);
   const carrier = round.attack === 0 ? attackers[0] : [...attackers].sort((a, b) => b.role.speed - a.role.speed)[0];
-  bag = { state: 'carried', carrier, pos: carrier.pos.clone(), droppedAt: 0 };
+  bag = { state: 'carried', carrier, pos: carrier.pos.clone(), droppedAt: 0, handTo: null };
   bot.site = Math.random() < .5 ? 'A' : 'B'; bot.switched = false; bot.think = 0;
-  me = null; setControlled(units.find((u) => u.side === 0 && u.i === (round.attack === 0 ? carrier.i : 0)), false);
+  camInit = false; me = null; setControlled(units.find((u) => u.side === 0 && u.i === (round.attack === 0 ? carrier.i : 0)), false);
   buildRoster(); paintUI(); $('#feed').replaceChildren();
   if (practice) feed(`Practice · Bot 1 plays ${names.opponent}'s five. Not shared, not scored.`, 'key');
   const sideText = round.attack === 0 ? 'You attack · plant the bag' : 'You defend · stop the plant';
@@ -315,11 +421,24 @@ function startRound(spec) {
   $('#clock').textContent = fmt(round.clock);
   banner(round.deciding ? 'Deciding round' : `Round ${round.n}`, round.attack === 0 ? 'You attack' : 'You defend', spec.explain, '3');
   paused = false;
-  if (!localStorage.getItem('bb:help')) { localStorage.setItem('bb:help', '1'); openDialog($('#help')); }
+  incoming.length = 0; setPreview(null); moveArmed = false;
+  // prompts show once per side: attack (move, fire, objective) and then defend (only the objective is new)
+  const seen = (s) => localStorage.getItem(`bb:coach:${s}`) === 'done';
+  coach.on = !seen(round.attack === 0 ? 'attack' : 'defend'); coach.obj = false; coach.t = 0; coach.hideAt = 0;
+  if (seen('attack') || seen('defend')) { coach.moved = 99; coach.fired = true; }
+  paintCoach();
 }
 function setControlled(u, announce = true) {
   if (!u || !u.alive) return;
-  if (me) { me.chevron.visible = false; me.tag.classList.remove('me'); if (me.alive && me.side === 0) { me.order = { kind: 'hold', point: me.pos.clone() }; me.path = []; } }
+  if (me) {
+    me.chevron.visible = false; me.tag.classList.remove('me');
+    if (me.alive && me.side === 0) {
+      const others = living(0).filter((x) => x !== me && x !== u), kinds = new Set(others.map((x) => x.order.kind)), kind = kinds.size === 1 ? [...kinds][0] : 'hold';
+      me.order = kind === 'escort' ? { kind, point: null } : kind === 'move' && others[0].order.point ? { kind, point: coverNear(slot(others[0].order.point, others.length, others.length + 1, 1.8), null) } : { kind: 'hold', point: me.pos.clone() };
+      me.path = []; me.goal = me.order.point ?? me.pos.clone();
+    }
+  }
+  if (bag) bag.handTo = null;
   me = u; me.chevron.visible = true; me.tag.classList.add('me'); me.path = []; me.acting = null;
   if (announce) feed(`Now controlling ${T(u)} · ${u.role.label}`, 'mine');
   paintUI();
@@ -333,6 +452,8 @@ function endRound() {
   const won = round.winner === 0;
   sfx(won ? 'win' : 'lose');
   const last = match.rounds.at(-1); last.play = decisive;
+  setPreview(null); moveArmed = false; incoming.length = 0;
+  if (match.rounds.length >= 2) { localStorage.setItem('bb:coach:attack', 'done'); localStorage.setItem('bb:coach:defend', 'done'); }
   const next = nextRound(match);
   $('#result-kicker').textContent = (practice ? 'Practice · ' : '') + (match.over ? 'Match over' : round.deciding ? 'Deciding round' : `Round ${round.n} result`);
   $('#result-title').textContent = match.over ? (match.winner === 0 ? 'You win Bag Breach' : 'Bot 1 wins Bag Breach') : (won ? `You take round ${round.n}` : `Bot 1 takes round ${round.n}`);
@@ -374,15 +495,40 @@ function pickBag(u) {
 }
 
 // ======================= COMBAT =======================
+// Shot feedback: a solid tracer (thicker when it lands), a muzzle flash, and an impact that says what happened:
+// a burst on a hit, a dust puff on a miss, a chip off cover or a wall when the shot was blocked.
 const tracers = []; const sparks = [];
-const tracerMat = [new THREE.LineBasicMaterial({ color: 0xcff5da, transparent: true }), new THREE.LineBasicMaterial({ color: 0xffd9a8, transparent: true })];
-function tracer(a, b, side) {
-  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([a.clone().setY(1.05), b.clone().setY(1.0)]), tracerMat[side].clone());
-  scene.add(line); tracers.push({ line, t: .12 });
+const tracerGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true); tracerGeo.rotateX(Math.PI / 2);
+const sphereGeo = new THREE.SphereGeometry(1, 10, 8);
+const SHOT_COL = { 0: 0xd8ffe4, 1: 0xffc58a, atMe: 0xff6a4d };
+function tracer(a, b, color, thick) {
+  const p = a.clone().setY(1.05), q = b.clone().setY(1.0), len = p.distanceTo(q); if (len < .05) return;
+  const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .95, depthWrite: false }));
+  m.position.copy(p).lerp(q, .5); m.lookAt(q); m.scale.set(thick, thick, len); scene.add(m); tracers.push({ line: m, t: .14, t0: .14 });
 }
-function spark(at, color) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(.16, 8, 6), new THREE.MeshBasicMaterial({ color, transparent: true }));
-  m.position.copy(at).setY(1); scene.add(m); sparks.push({ m, t: .22 });
+function spark(at, color, size = .16, life = .22, y = 1) {
+  const m = new THREE.Mesh(sphereGeo, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
+  m.position.copy(at).setY(y); m.scale.setScalar(size); scene.add(m); sparks.push({ m, t: life, t0: life, size });
+}
+function floatText(at, text, cls) {
+  if (!round) return;
+  const v = at.clone().setY(2.2).project(camera); if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1) return;
+  const el = document.createElement('span'); el.className = `bb-float ${cls}`; el.textContent = text;
+  el.style.left = `${(v.x * .5 + .5) * canvas.clientWidth + (Math.random() - .5) * 18}px`; el.style.top = `${(-v.y * .5 + .5) * canvas.clientHeight}px`;
+  $('#labels').append(el); setTimeout(() => el.remove(), 850);
+}
+// incoming fire on the coin you control: edge flash on a hit and arrows pointing at the shooter
+const incoming = [];
+function underFire(from, hit) {
+  const prev = incoming.find((x) => x.from.distanceTo(from) < 1.5);
+  if (prev) { prev.t = 1.4; prev.from.copy(from); } else incoming.push({ from: from.clone(), t: 1.4 });
+  if (hit) { const h = $('#hurt'); h.classList.add('on'); setTimeout(() => h.classList.remove('on'), 110); }
+}
+/** First point where a shot from a to b would meet a box from `list`, or null. */
+function firstBlock(a, b, list) {
+  let best = null;
+  for (const box of list) { const t = segT(a.x, a.z, b.x, b.z, box); if (t >= 0 && (best === null || t < best)) best = t; }
+  return best === null ? null : a.clone().lerp(b, best);
 }
 const pings = [];
 function ping(at, color) {
@@ -402,14 +548,32 @@ function assistTarget(u, aimDir, cone) {
 const shotStats = [{ shots: 0, aimed: 0, hits: 0, dmg: 0 }, { shots: 0, aimed: 0, hits: 0, dmg: 0 }];
 function shoot(u, target, aimDir) {
   u.cd = u.role.fireEvery; shotStats[u.side].shots++; if (target) shotStats[u.side].aimed++;
-  if (!target) { tracer(u.pos, u.pos.clone().addScaledVector(aimDir, u.role.range), u.side); if (u === me) sfx('fire'); return; }
+  if (u === me) { sfx('fire'); coach.fired = true; }
+  if (!reduced || u === me) spark(u.pos.clone().addScaledVector(aimDir, .6), 0xfff1c9, .13, .07, 1.05);
+  const col = target === me ? SHOT_COL.atMe : SHOT_COL[u.side];
+  if (!target) {
+    // fired at nothing: the shot stops on the first wall
+    const far = u.pos.clone().addScaledVector(aimDir, u.role.range), wall = firstBlock(u.pos, far, TALLS);
+    tracer(u.pos, wall ?? far, col, .03);
+    if (wall) { spark(wall, 0xb8b9ad, .1, .25); if (u === me) floatText(wall, 'Blocked', 'blocked'); }
+    return;
+  }
   const d = u.pos.distanceTo(target.pos), pace = Math.min(1, u.vel.length() / u.role.speed);
   let acc = .9 - (d / u.role.range) * .3 - u.role.spread - pace * ((u.role.movingSpread ?? u.role.spread * 1.5) - u.role.spread + .12);
-  if (inCover(target.pos, u.pos)) acc -= .22;
+  const covered = inCover(target.pos, u.pos);
+  if (covered) acc -= .22;
   const hit = Math.random() < Math.max(.12, acc);
-  const end = hit ? target.pos.clone() : target.pos.clone().add(new THREE.Vector3((Math.random() - .5) * 1.6, 0, (Math.random() - .5) * 1.6));
-  tracer(u.pos, end, u.side); if (u === me) sfx('fire');
-  if (!hit) return;
+  if (target === me) underFire(u.pos, hit);
+  if (!hit) {
+    // a miss on a coin behind cover reads as the cover taking the shot
+    const block = covered ? firstBlock(u.pos, target.pos, WAISTS) : null;
+    const end = block ?? target.pos.clone().add(new THREE.Vector3((Math.random() - .5) * 1.6, 0, (Math.random() - .5) * 1.6));
+    tracer(u.pos, end, col, .03);
+    if (block) { spark(block, 0xe6ba87, .14, .3, .9); if (u === me || target === me) floatText(block, 'Cover', 'blocked'); }
+    else spark(end, 0x8b8f86, .12, .3, .15);
+    return;
+  }
+  tracer(u.pos, target.pos, col, .055);
   let dmg = u.role.damage;
   if (u.role.opener && u.focus !== target) dmg *= u.role.opener;
   if (u.role.closeBonus && d < 5) dmg *= u.role.closeBonus;
@@ -421,7 +585,8 @@ function damage(t, dmg, by) {
   if (!t.alive) return;
   t.hp -= dmg; t.flash = .12; t.lastHitBy = by;
   if (!reduced) t.pos.addScaledVector(t.pos.clone().sub(by.pos).setY(0).normalize(), .12); collide(t.pos);
-  spark(t.pos, t.side === 0 ? 0xffd0a0 : 0xd8ffe4); if (t === me || by === me) sfx('hit');
+  spark(t.pos, t === me ? 0xff6a4d : t.side === 0 ? 0xffd0a0 : 0xd8ffe4, .22, .26); if (t === me || by === me) sfx('hit');
+  if (t === me || by === me) floatText(t.pos, `-${Math.round(dmg)}`, t === me ? 'hurt' : 'mine');
   // being hit interrupts a plant or defuse
   if (t.acting) { feed(`${T(t)} was hit · ${t.acting === 'plant' ? 'plant' : 'defuse'} interrupted`, 'key'); sfx('interrupt'); t.acting = null; t.actBlock = .5; }
   if (t.hp <= 0) eliminate(t, by);
@@ -560,15 +725,18 @@ function allyThink(u) {
     if (u === defuser && (near === 0 || !living(1).length) && !(me && me.acting === 'defuse')) { u.goal = bag.pos.clone(); if (u.pos.distanceTo(bag.pos) < 1.4 && u.actBlock <= 0) u.acting = 'defuse'; return; }
     if (u.order.kind !== 'hold') { u.goal = coverNear(slot(bag.pos, u.i, 5, 4), null); return; }
   }
+  if (squadAttacks && bag.carrier === u && bag.handTo === me && me?.alive) { u.goal = me.pos.clone(); return; }
   if (u.order.kind === 'hold') { u.goal = u.order.point ?? u.pos.clone(); return; }
   if (u.order.kind === 'move') { u.goal = u.order.point; return; }
   // escort: the bag carrier on our side, else the coin you control
-  const anchor = bag.carrier?.side === 0 ? bag.carrier : me;
+  const anchor = escortAnchor(u);
   if (!anchor || anchor === u) { u.goal = u.pos.clone(); return; }
   const k = living(0).filter((x) => x !== anchor).indexOf(u);
   const s = slot(anchor.pos, k, 4, 2.3);
   if (!u.goal || u.goal.distanceTo(s) > 1.3) u.goal = open(...toCell(s.x, s.z)) ? s : anchor.pos.clone();
 }
+/** Who Escort follows: the bag carrier on your side; the carrier itself (and everyone when nobody on your side has it) follows you. */
+function escortAnchor(u) { return bag.carrier?.side === 0 && bag.carrier !== u ? bag.carrier : me; }
 function aiCombat(u, dt) {
   // fire at a visible enemy in range after a short reaction time; Marksmen stop to shoot
   const target = assistTarget(u, null, Math.PI);
@@ -593,6 +761,129 @@ function interactState(u) {
   }
   if (bag.state === 'planted') return u.pos.distanceTo(bag.pos) < 1.6 ? { label: 'Defuse', can: true, kind: 'defuse' } : { label: `Defuse at ${round.site}`, can: false };
   return { label: 'Stop the plant', can: false };
+}
+
+// ======================= PASSING THE BAG =======================
+const PASS_R = 4.5;
+/** The teammate a pass from the coin you control would reach: in reach and in sight, nearest your aim. */
+function passTarget() {
+  if (!me?.alive) return null;
+  return living(0).filter((u) => u !== me && u.pos.distanceTo(me.pos) < PASS_R && sees(u.pos, me.pos))
+    .map((u) => ({ u, s: u.pos.distanceTo(me.pos) + u.pos.clone().sub(me.pos).normalize().angleTo(me.aim) * 1.5 }))
+    .sort((a, b) => a.s - b.s)[0]?.u ?? null;
+}
+function giveBag(from, to, verb) {
+  from.bag.visible = false; from.acting = null;
+  bag.state = 'carried'; bag.carrier = to; bag.handTo = null; to.bag.visible = true;
+  tracer(from.pos, to.pos, 0xe6ba87, .07); spark(to.pos, 0xe6ba87, .3, .4, 1.2); ping(to.pos, COL.sand);
+  feed(`${T(from)} ${verb} ${T(to)}${to === me ? ' · you have the bag' : ''}`, 'mine key'); sfx('bag');
+  allyAt = 0; paintUI();
+}
+/** F / Pass bag. Carrying: hand it to the nearest teammate. Not carrying: take it from a teammate in reach, or call them over. */
+function passAction() {
+  if (!me?.alive || !round || round.attack !== 0 || round.phase !== 'live') return;
+  if (bag.carrier === me) {
+    const t = passTarget();
+    if (t) giveBag(me, t, 'passed the bag to'); else feed(`No teammate within ${PASS_R} m to pass to`, 'mine');
+    return;
+  }
+  const c = bag.carrier;
+  if (c?.side !== 0) return;
+  if (c.pos.distanceTo(me.pos) < PASS_R && sees(c.pos, me.pos)) giveBag(c, me, 'handed the bag to');
+  else { bag.handTo = me; c.path = []; feed(`${T(c)} is bringing you the bag`, 'mine'); allyAt = 0; }
+}
+function passLabel() {
+  if (!me?.alive || !round || round.attack !== 0 || round.phase !== 'live') return '';
+  if (bag.carrier === me) { const t = passTarget(); return t ? `Pass bag to $${t.card.ticker}` : ''; }
+  const c = bag.carrier; if (c?.side !== 0) return '';
+  return c.pos.distanceTo(me.pos) < PASS_R && sees(c.pos, me.pos) ? `Take bag from $${c.card.ticker}` : bag.handTo === me ? `$${c.card.ticker} is coming` : `Call for the bag`;
+}
+
+// ======================= FIRST-ROUND PROMPTS =======================
+// Three short prompts (move, fire, objective) instead of the controls wall. They tick off as you do each one;
+// the full controls stay under ? / H.
+const coach = { on: false, moved: 0, fired: false, obj: false, t: 0, hideAt: 0 };
+function coachSteps() {
+  const atk = round.attack === 0;
+  return [
+    ['move', 'Move', touchUI ? 'Drag the left stick' : 'W A S D', coach.moved > 2.5],
+    ['fire', 'Fire', touchUI ? 'Hold Fire · it aims for you' : 'Aim with the mouse · click or Space', coach.fired],
+    ['obj', 'Objective', atk ? 'Take the bag to Site A or B · follow the painted arrows' : 'Hold Sites A and B · stop the plant', coach.obj],
+  ];
+}
+function paintCoach() {
+  const el = $('#coach');
+  if (coach.on && round.phase !== 'prep') {
+    const steps = coachSteps();
+    if (steps.every((s) => s[3])) { coach.hideAt ||= now + 1.6; if (now > coach.hideAt) { coach.on = false; localStorage.setItem(`bb:coach:${round.attack === 0 ? 'attack' : 'defend'}`, 'done'); } }
+    const html = steps.map(([k, t, d, done]) => `<li data-step="${k}"${done ? ' class="done"' : ''}><b>${t}</b><span>${esc(d)}</span></li>`).join('') + `<li class="more"><span>${touchUI ? 'All controls: ?' : 'All controls: ? or H'}</span></li>`;
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+  const show = coach.on && round.phase !== 'prep' && round.phase !== 'over';
+  el.hidden = !show; document.body.classList.toggle('coaching', show);
+}
+/** One line under the bag status: the next useful thing to do. */
+function nextHint() {
+  if (!me?.alive || !round || round.phase === 'prep' || round.phase === 'over') return '';
+  const key = (desk, touch) => (touchUI ? touch : desk);
+  if (round.attack === 0) {
+    if (bag.state === 'planted') return 'Next · guard the bag until it breaches';
+    if (bag.state === 'dropped') return me.pos.distanceTo(bag.pos) < 1.6 ? key('Next · press E to pick up the bag', 'Next · tap Pick up bag') : 'Next · get the bag back (gold beam)';
+    if (bag.carrier === me) {
+      const s = inSite(me.pos); if (s) return key(`Next · hold E to plant at Site ${s}`, `Next · hold the action button to plant at Site ${s}`);
+      const t = passTarget();
+      return `Next · carry the bag to A or B${t ? key(` · F passes to $${t.card.ticker}`, ` · Pass bag gives it to $${t.card.ticker}`) : ''}`;
+    }
+    if (bag.carrier) {
+      const c = bag.carrier, near = c.pos.distanceTo(me.pos) < PASS_R;
+      if (bag.handTo === me) return `Next · $${c.card.ticker} is bringing you the bag`;
+      return `Next · $${c.card.ticker} has the bag · ${near ? key('F takes it', 'Pass bag takes it') : key(`F calls them over, or ${c.i + 1} to play them`, 'Pass bag calls them over')}`;
+    }
+    return '';
+  }
+  if (bag.state === 'planted') return me.pos.distanceTo(bag.pos) < 1.6 ? key('Next · hold E to defuse', 'Next · hold Defuse') : `Next · defuse the bag at Site ${round.site}`;
+  return 'Next · hold A and B · the minimap shows what your squad sees';
+}
+
+// ======================= MOVE PREVIEW =======================
+// Move sends a pair: the two teammates nearest the mark (never the coin carrying the bag), so the other two keep
+// escorting. Shift (or All 4 on touch) sends everyone. Touch shows the marks and waits for Send; a mouse shows them while Move is armed.
+const preview = { point: null, spots: null };
+/** [[unit, spot, inPair], ...] for every other living teammate; spots are worked out together so Send 2 and All 4 agree. */
+function moveSpots(point) {
+  const others = living(0).filter((u) => u !== me), used = [];
+  const spots = others.map((u, k) => { const s = coverNear(slot(point, k, others.length, 1.8), null, used); used.push(s); return [u, s]; });
+  const pair = [...spots].sort((a, b) => (a[0].pos.distanceTo(point) + (a[0] === bag.carrier ? 99 : 0)) - (b[0].pos.distanceTo(point) + (b[0] === bag.carrier ? 99 : 0))).slice(0, 2).map((x) => x[0]);
+  // each entry carries the route that teammate would really walk, so the preview shows a flank as a flank
+  return spots.map(([u, s]) => [u, s, pair.includes(u), [u.pos.clone(), ...findPath(u.pos, s)]]);
+}
+const pairNames = (spots) => spots.filter((x) => x[2]).map((x) => T(x[0])).join(' and ');
+function setPreview(point) {
+  preview.point = point; preview.spots = point ? moveSpots(point) : null;
+  const bar = $('#move-confirm'); bar.hidden = !(point && touchUI);
+  if (point && touchUI) { $('#move-confirm-text').textContent = `Send ${pairNames(preview.spots)}?`; $('#move-all').hidden = preview.spots.length <= 2; }
+}
+const markMat = new THREE.MeshBasicMaterial({ color: COL.mint, side: THREE.DoubleSide, transparent: true, opacity: .9, depthWrite: false });
+const markGeo = new THREE.RingGeometry(.32, .5, 28), marks = [], MARK_PTS = 48;
+for (let k = 0; k < 4; k++) {
+  const ring = new THREE.Mesh(markGeo, markMat.clone()); ring.rotation.x = -Math.PI / 2; ring.position.y = .06; ring.visible = false;
+  const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MARK_PTS * 3), 3));
+  const line = new THREE.Line(lg, new THREE.LineDashedMaterial({ color: COL.mint, dashSize: .35, gapSize: .25, transparent: true, opacity: .8 }));
+  line.visible = false; line.frustumCulled = false; scene.add(ring, line); marks.push({ ring, line });
+}
+function drawMoveMarks() {
+  // live preview (touch, or Move armed with a mouse), else the marks of teammates still walking to a Move order
+  if (moveArmed && !touchUI && input.aimValid && (!preview.at || now - preview.at > .15)) { preview.at = now; preview.spots = moveSpots(input.aim.clone()); preview.point = input.aim.clone(); }
+  const list = preview.spots ?? living(0).filter((u) => u !== me && u.order.kind === 'move' && u.order.point && u.pos.distanceTo(u.order.point) > .7).map((u) => [u, u.order.point, true, [u.pos, ...(u.path.length ? u.path : [u.order.point])]]);
+  const strong = !!preview.spots;
+  marks.forEach((m, k) => {
+    const it = list[k]; m.ring.visible = m.line.visible = !!it; if (!it) return;
+    const [, s, inPair, route] = it, bright = strong && inPair; m.ring.position.set(s.x, .06, s.z); m.ring.material.opacity = bright ? .95 : strong ? .3 : .5; m.ring.scale.setScalar(bright ? 1 + Math.sin(now * 6) * .08 : .8);
+    const a = m.line.geometry.attributes.position, n = Math.min(MARK_PTS, route.length);
+    for (let i = 0; i < n; i++) a.setXYZ(i, route[i].x, .08, route[i].z);
+    a.needsUpdate = true; m.line.geometry.setDrawRange(0, n); m.line.computeLineDistances();
+    m.line.material.opacity = bright ? .85 : strong ? .15 : .35;
+  });
 }
 
 // ======================= STEP =======================
@@ -625,10 +916,13 @@ function step(dt) {
     const holding = input.act && ia.can && (ia.kind === 'plant' || ia.kind === 'defuse') && me.actBlock <= 0;
     if (holding && dir.lengthSq() > .04) { me.acting = null; } else me.acting = holding ? ia.kind : null;
     steer(me, dir, dt);
+    if (dir.lengthSq() > .04) coach.moved += me.vel.length() * dt;
     // aim: mouse point on desktop, movement direction or nearest enemy on touch
     if (input.aimValid && !touchUI) { const a = input.aim.clone().sub(me.pos).setY(0); if (a.lengthSq() > .01) me.aim.copy(a.normalize()); }
     else if (dir.lengthSq() > .02) me.aim.copy(dir.clone().normalize());
-    if ((input.fire || input.mouseFire) && me.cd <= 0 && !me.acting) {
+    // a quick tap still fires once, even when it lands between two simulation steps
+    if ((input.fire || input.mouseFire || input.tapFire) && me.cd <= 0 && !me.acting) {
+      input.tapFire = false;
       const t = assistTarget(me, touchUI ? null : me.aim, touchUI ? Math.PI : input.aimValid ? .42 : 1.1);
       shoot(me, t, t ? t.pos.clone().sub(me.pos).normalize() : me.aim.clone());
       if (t) me.aim.copy(t.pos.clone().sub(me.pos).setY(0).normalize());
@@ -650,6 +944,10 @@ function step(dt) {
     if (taker) pickBag(taker);
   }
   if (bag.state === 'carried' && bag.carrier) bag.pos.copy(bag.carrier.pos);
+  if (bag.handTo && (!bag.handTo.alive || bag.carrier?.side !== 0 || bag.handTo !== me)) bag.handTo = null;
+  if (bag.handTo && bag.carrier.pos.distanceTo(bag.handTo.pos) < 1.8) giveBag(bag.carrier, bag.handTo, 'handed the bag to');
+  coach.t += dt;
+  if (!coach.obj && (round.attack === 0 ? (bag.carrier?.side === 0 && inSite(bag.carrier.pos)) || bag.state === 'planted' : coach.t > 14 || (me?.alive && inSite(me.pos)))) coach.obj = true;
 
   // who is planting / defusing right now
   const planter = living(round.attack).find((u) => u.acting === 'plant' && bag.carrier === u && inSite(u.pos) && u.vel.length() < .8);
@@ -679,6 +977,32 @@ function step(dt) {
 // ======================= RENDER =======================
 const camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(-10, 20, 20);
 let camInit = false;
+// Where the screen's edges land on the ground, relative to the look target, for a camera offset. Cached per aspect.
+const probeCam = new THREE.PerspectiveCamera(48, 1, .1, 200), footCache = new Map();
+function footprint(offset, aspect, nx, ny) {
+  const key = `${offset.x},${offset.y},${offset.z},${aspect.toFixed(3)},${nx},${ny}`;
+  if (footCache.has(key)) return footCache.get(key);
+  probeCam.aspect = aspect; probeCam.fov = camera.fov; probeCam.updateProjectionMatrix();
+  probeCam.position.copy(offset); probeCam.lookAt(0, 0, 0); probeCam.updateMatrixWorld();
+  const hit = (x, y) => { ray.setFromCamera(new THREE.Vector2(x, y), probeCam); const p = new THREE.Vector3(); return ray.ray.intersectPlane(plane, p) ? p : null; };
+  const f = { L: hit(-nx, 0).x, R: hit(nx, 0).x, T: (hit(0, ny) ?? new THREE.Vector3(0, 0, -60)).z, B: hit(0, -ny).z };
+  footCache.set(key, f); return f;
+}
+/** Follow camera. Near a map edge (both spawns) the look point slides inward so the frame shows the map and the routes, not the void; it eases back to the usual view toward mid. */
+function followView(focus, aim, aspect) {
+  const portrait = aspect < .9, k = portrait ? 1.55 : aspect < 1.3 ? 1.2 : 1;
+  // phones in portrait look more steeply down: the long axis of the screen then covers the map instead of the sky past the rim
+  const offset = portrait ? new THREE.Vector3(0, 25, 12) : new THREE.Vector3(0, 15 * k, 12.5 * k);
+  const tgt = focus.clone().addScaledVector(aim, portrait ? 1.2 : 2.2).add(new THREE.Vector3(0, 0, portrait ? -1.2 : -.6));
+  const edge = footprint(offset, aspect, 1, 1), safe = footprint(offset, aspect, .55, .36);
+  const fit = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
+  // keep the frame on the map (a little margin past the rim is fine), then keep the controlled coin well inside the frame
+  tgt.x = fit(tgt.x, MAP.minX - 1.5 - edge.L, MAP.maxX + 1.5 - edge.R);
+  tgt.z = fit(tgt.z, MAP.minZ - 4 - edge.T, MAP.maxZ + 1 - edge.B);
+  tgt.x = Math.max(focus.x - safe.R, Math.min(focus.x - safe.L, tgt.x));
+  tgt.z = Math.max(focus.z - safe.B, Math.min(focus.z - safe.T, tgt.z));
+  return { pos: tgt.clone().add(offset), tgt };
+}
 function placeCamera(dt) {
   const aspect = camera.aspect;
   if (mode === 'overhead') {
@@ -686,14 +1010,20 @@ function placeCamera(dt) {
     camTarget.set(0, 0, 0); camPos.set(0, d * .97, d * .25);
   } else {
     const focus = me?.alive ? me.pos : (living(0)[0]?.pos ?? new THREE.Vector3());
-    const portrait = aspect < .9, k = portrait ? 1.55 : aspect < 1.3 ? 1.2 : 1;
-    const want = focus.clone().add(new THREE.Vector3(0, 15 * k, 12.5 * k));
-    const lookAhead = me?.alive ? me.aim.clone().multiplyScalar(portrait ? 1.2 : 2.2) : new THREE.Vector3();
-    const tgt = focus.clone().add(lookAhead).add(new THREE.Vector3(0, 0, portrait ? -1.2 : -.6));
-    const s = camInit ? 1 - Math.exp(-dt * 6) : 1; camInit = true;
-    camPos.lerp(want, s); camTarget.lerp(tgt, s);
+    const v = followView(focus, me?.alive ? me.aim : new THREE.Vector3(), aspect);
+    const s = camInit ? 1 - Math.exp(-dt * 4) : 1; camInit = true;
+    camPos.lerp(v.pos, s); camTarget.lerp(v.tgt, s);
   }
   camera.position.copy(camPos); camera.lookAt(camTarget);
+}
+/** Share of the frame that shows ground outside the playable map (QA). */
+function offMapShare() {
+  let out = 0, n = 0;
+  for (let y = -.95; y <= .95; y += .1) for (let x = -.95; x <= .95; x += .1) {
+    n++; ray.setFromCamera(new THREE.Vector2(x, y), camera); const p = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(plane, p) || p.x < MAP.minX - .6 || p.x > MAP.maxX + .6 || p.z < MAP.minZ - .6 || p.z > MAP.maxZ + .6) out++;
+  }
+  return out / n;
 }
 function fadeWalls() {
   const focus = me?.alive ? me.pos : null;
@@ -711,18 +1041,19 @@ function drawUnits(dt) {
     const visible = u.side === 0 || !u.alive || now - u.seenAt < .35 || mode === 'debug';
     u.g.visible = visible;
     u.facing.rotation.y = Math.atan2(u.aim.x, u.aim.z);
-    if (u.alive) { u.coinGroup.rotation.set(0, camYaw, 0); u.coinGroup.position.y = 1.72 + (reduced ? 0 : Math.sin(now * 7 + u.i) * (u.vel.length() > .5 ? .05 : .015)); }
+    if (u.alive) { u.coinGroup.rotation.set(-.5, camYaw, 0); u.coinGroup.position.y = 1.72 + (reduced ? 0 : Math.sin(now * 7 + u.i) * (u.vel.length() > .5 ? .05 : .015)); }
     u.bodyMat.emissive?.setHex(u.flash > 0 ? 0x666666 : 0x000000);
     u.base.scale.setScalar(u === me ? 1.25 : 1);
     if (u === me && u.alive) u.chevron.position.y = 2.65 + (reduced ? 0 : Math.sin(now * 4) * .08);
     u.bag.visible = bag.carrier === u;
+    u.halo.visible = bag.carrier === u && u.alive && visible; if (u.halo.visible) u.halo.rotation.z = now * 1.2;
     const v = u.pos.clone().setY(u.alive ? 2.55 : .9).project(camera);
     const onScreen = visible && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
     u.tag.style.display = onScreen ? '' : 'none';
     if (onScreen) {
       labelOf(u, v, w, h);
       u.tag.querySelector('.hp i').style.width = `${Math.max(0, u.hp / u.maxHp * 100)}%`;
-      u.tag.querySelector('.bag').hidden = bag.carrier !== u;
+      u.tag.querySelector('.bag').hidden = bag.carrier !== u; u.tag.querySelector('.you').hidden = u !== me;
       const act = u.acting === 'plant' ? `Planting ${Math.floor(round.plant * 100)}%` : u.acting === 'defuse' ? `Defusing ${Math.floor(round.defuse * 100)}%` : '';
       const a = u.tag.querySelector('.act'); if (a.textContent !== act) a.textContent = act;
     }
@@ -737,6 +1068,7 @@ const ringGeo = (p) => new THREE.RingGeometry(.9, 1.15, 48, 1, 0, Math.max(.001,
 const actRing = new THREE.Mesh(ringGeo(0), new THREE.MeshBasicMaterial({ color: 0xe6ba87, side: THREE.DoubleSide, transparent: true, opacity: .95 })); actRing.rotation.x = -Math.PI / 2; actRing.position.y = .07; scene.add(actRing, bagGround);
 let lastRing = -1;
 function drawObjective() {
+  for (const l of landmarkBlink) l.visible = Math.sin(now * 3) > -.3;
   bagGround.visible = bag.state !== 'carried';
   bagGround.position.copy(bag.pos);
   bagLight.visible = bag.state === 'planted' && Math.sin(now * (round.phase === 'planted' ? 6 + (TIMING.postplant - round.clock) : 6)) > 0;
@@ -748,8 +1080,22 @@ function drawObjective() {
   actRing.material.color.setHex(round.phase === 'planted' ? 0xa7d9b5 : 0xe6ba87);
 }
 function drawFx(dt) {
-  for (let k = tracers.length - 1; k >= 0; k--) { const t = tracers[k]; t.t -= dt; t.line.material.opacity = Math.max(0, t.t / .12); if (t.t <= 0) { scene.remove(t.line); t.line.geometry.dispose(); t.line.material.dispose(); tracers.splice(k, 1); } }
-  for (let k = sparks.length - 1; k >= 0; k--) { const s = sparks[k]; s.t -= dt; s.m.scale.setScalar(1 + (.22 - s.t) * 6); s.m.material.opacity = s.t / .22; if (s.t <= 0) { scene.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); sparks.splice(k, 1); } }
+  for (let k = tracers.length - 1; k >= 0; k--) { const t = tracers[k]; t.t -= dt; t.line.material.opacity = Math.max(0, t.t / t.t0); if (t.t <= 0) { scene.remove(t.line); t.line.material.dispose(); tracers.splice(k, 1); } }
+  for (let k = sparks.length - 1; k >= 0; k--) { const s = sparks[k]; s.t -= dt; s.m.scale.setScalar(s.size * (1 + (1 - s.t / s.t0) * 1.4)); s.m.material.opacity = Math.max(0, s.t / s.t0); if (s.t <= 0) { scene.remove(s.m); s.m.material.dispose(); sparks.splice(k, 1); } }
+  // incoming-fire arrows around the controlled coin, pointing at the shooter
+  const box = $('#incoming');
+  for (let k = incoming.length - 1; k >= 0; k--) { incoming[k].t -= dt; if (incoming[k].t <= 0 || !me?.alive) incoming.splice(k, 1); }
+  while (box.children.length < incoming.length) box.append(document.createElement('i'));
+  while (box.children.length > incoming.length) box.lastChild.remove();
+  if (incoming.length && me?.alive) {
+    const w = canvas.clientWidth, h = canvas.clientHeight, c = me.pos.clone().setY(1).project(camera), cx = (c.x * .5 + .5) * w, cy = (-c.y * .5 + .5) * h;
+    incoming.forEach((inc, k) => {
+      const s = inc.from.clone().setY(1).project(camera), a = Math.atan2((-s.y * .5 + .5) * h - cy, (s.x * .5 + .5) * w - cx), r = 74;
+      const el = box.children[k]; el.style.left = `${cx + Math.cos(a) * r - 14}px`; el.style.top = `${cy + Math.sin(a) * r - 13}px`;
+      el.style.transform = `rotate(${a + Math.PI / 2}rad)`; el.style.opacity = String(Math.min(1, inc.t / .6));
+    });
+  }
+  drawMoveMarks();
   for (let k = pings.length - 1; k >= 0; k--) { const p = pings[k]; p.t -= dt; p.m.scale.setScalar(1 + (1.2 - p.t) * 3); p.m.material.opacity = p.t / 1.2; if (p.t <= 0) { scene.remove(p.m); p.m.geometry.dispose(); p.m.material.dispose(); pings.splice(k, 1); } }
 }
 // minimap
@@ -773,20 +1119,22 @@ function paintHud() {
   const c = $('#clock'); c.textContent = fmt(round.clock);
   c.classList.toggle('planted', round.phase === 'planted'); c.classList.toggle('low', round.phase !== 'over' && round.phase !== 'prep' && round.clock <= 10);
   const line = $('#bag-line'); line.className = bag.state;
-  line.textContent = bag.state === 'planted' ? `Bag planted at Site ${round.site} · ${round.attack === 0 ? 'hold it' : 'defuse it'}`
+  line.textContent = bag.state === 'carried' && bag.carrier === me ? 'Bag · you carry it' : bag.state === 'planted' ? `Bag planted at Site ${round.site} · ${round.attack === 0 ? 'hold it' : 'defuse it'}`
     : bag.state === 'dropped' ? `Bag dropped · ${round.attack === 0 ? 'pick it up' : 'keep them off it'}`
       : bag.carrier?.side === 0 ? `Bag · carried by $${bag.carrier.card.ticker}` : now - (bag.carrier?.seenAt ?? -9) < 2 ? `Bag · spotted with $${bag.carrier.card.ticker}` : 'Bag · location unknown';
   const p = round.phase === 'planted' ? round.defuse : round.phase === 'over' ? 0 : round.plant;
   $('#progress').hidden = !(p > 0); $('#progress').classList.toggle('bad', round.phase === 'planted' && round.attack === 0);
   $('#progress-bar').style.width = `${p * 100}%`; $('#progress-text').textContent = round.phase === 'planted' ? `Defusing ${Math.floor(p * 100)}%` : `Planting ${Math.floor(p * 100)}%`;
+  const nx = nextHint(); if ($('#next-line').textContent !== nx) $('#next-line').textContent = nx;
+  paintCoach();
   const ia = interactState(me); const act = $('#act'); act.textContent = ia.label; act.disabled = !ia.can; act.classList.toggle('ready', ia.can);
   paintUI();
 }
-let last = performance.now(), fpsAcc = 0, fpsN = 0;
+let last = performance.now(), fpsAcc = 0, fpsN = 0, timeScale = 1;
 function frame(t) {
   const dtReal = Math.min(.1, (t - last) / 1000); last = t; fpsAcc += dtReal; fpsN++;
   // fixed-ish sim steps keep collisions stable even on a slow frame
-  let dt = dtReal; while (dt > 0) { const s = Math.min(1 / 60, dt); step(s); dt -= s; }
+  let dt = dtReal * timeScale; while (dt > 0) { const s = Math.min(1 / 60, dt); step(s); dt -= s; }
   if (round) {
     placeCamera(dtReal); fadeWalls(); drawUnits(dtReal); drawObjective(); drawFx(dtReal);
     if ((uiAt -= dtReal) <= 0) { paintHud(); drawMini(); uiAt = .1; }
@@ -806,46 +1154,54 @@ function groundPoint(clientX, clientY) {
   const r = canvas.getBoundingClientRect(); ndc.set((clientX - r.left) / r.width * 2 - 1, -(clientY - r.top) / r.height * 2 + 1);
   ray.setFromCamera(ndc, camera); const p = new THREE.Vector3(); return ray.ray.intersectPlane(plane, p) ? p : null;
 }
-function orderOthers(kind, point) {
+function orderOthers(kind, point, all = false) {
   const others = living(0).filter((u) => u !== me); if (!others.length) return;
-  const used = [];
-  others.forEach((u, k) => {
+  const list = kind === 'move' ? moveSpots(point).filter((x) => all || x[2]) : null, spots = list && new Map(list.map(([u, s]) => [u, s]));
+  setPreview(null);
+  others.forEach((u) => {
+    if (spots && !spots.has(u)) return;
     u.path = []; u.pathGoal = null; u.acting = null;
-    if (kind === 'move') { const spot = coverNear(slot(point, k, others.length, 1.8), null, used); used.push(spot); u.order = { kind, point: spot }; }
+    if (kind === 'move') u.order = { kind, point: spots.get(u) };
     else if (kind === 'hold') u.order = { kind, point: u.pos.clone() };
     else u.order = { kind: 'escort', point: null };
     u.goal = u.order.point;
   });
   if (kind === 'move') ping(point, COL.mint);
-  feed(kind === 'move' ? 'Squad · moving to your mark' : kind === 'hold' ? 'Squad · holding position' : `Squad · escorting ${bag.carrier?.side === 0 ? `$${bag.carrier.card.ticker}` : 'you'}`, 'mine');
+  feed(kind === 'move' ? (list.length === others.length && others.length > 2 ? 'All four · moving to the marks' : `${list.map((x) => T(x[0])).join(' and ')} · moving to the marks`) : kind === 'hold' ? 'Squad · holding position' : `Squad · escorting ${bag.carrier?.side === 0 && bag.carrier !== me ? `$${bag.carrier.card.ticker} (the bag)` : 'you'}`, 'mine');
   moveArmed = false; allyAt = 0; paintUI();
 }
 canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { const p = groundPoint(e.clientX, e.clientY); if (p) { input.aim.copy(p); input.aimValid = true; } } });
 canvas.addEventListener('pointerdown', (e) => {
   canvas.focus();
   const p = groundPoint(e.clientX, e.clientY);
-  if (moveArmed && p) { orderOthers('move', p); return; }
-  if (e.pointerType === 'mouse' && e.button === 0) { input.mouseFire = true; if (p) { input.aim.copy(p); input.aimValid = true; } }
-  if (e.pointerType === 'mouse' && e.button === 2 && p) orderOthers('move', p);
+  if (moveArmed && p) { if (touchUI) setPreview(p); else orderOthers('move', p, e.shiftKey); return; }
+  if (e.pointerType === 'mouse' && e.button === 0) { input.mouseFire = true; input.tapFire = true; if (p) { input.aim.copy(p); input.aimValid = true; } }
+  if (e.pointerType === 'mouse' && e.button === 2 && p) orderOthers('move', p, e.shiftKey);
 });
 addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') input.mouseFire = false; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 mini.addEventListener('pointerdown', (e) => {
   const r = mini.getBoundingClientRect(); const x = MAP.minX + (e.clientX - r.left) / r.width * (MAP.maxX - MAP.minX), z = MAP.minZ + (e.clientY - r.top) / r.height * (MAP.maxZ - MAP.minZ);
-  orderOthers('move', new THREE.Vector3(x, 0, z));
+  const p = new THREE.Vector3(x, 0, z);
+  if (touchUI) { moveArmed = true; setPreview(p); paintUI(); } else orderOthers('move', p, e.shiftKey);
 });
+$('#move-send').onclick = () => { if (preview.point) orderOthers('move', preview.point); };
+$('#move-all').onclick = () => { if (preview.point) orderOthers('move', preview.point, true); };
+$('#move-cancel').onclick = () => { setPreview(null); moveArmed = false; feed('Move cancelled · orders unchanged', 'mine'); paintUI(); };
+$('#pass').onclick = () => passAction();
 const typing = () => document.activeElement?.tagName === 'INPUT' || [...document.querySelectorAll('dialog')].some((d) => d.open);
 addEventListener('keydown', (e) => {
   if (typing()) return;
   const k = e.key.toLowerCase();
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
   input.keys.add(k);
-  if (k === ' ') input.fire = true;
+  if (k === ' ') { input.fire = true; if (!e.repeat) input.tapFire = true; }
   if (k === 'e') input.act = true;
   if (/^[1-5]$/.test(k)) switchTo(Number(k) - 1);
-  if (k === 'z' && !e.repeat) orderOthers('move', input.aimValid ? input.aim.clone() : me.pos.clone().addScaledVector(me.aim, 6));
+  if (k === 'z' && !e.repeat) orderOthers('move', input.aimValid ? input.aim.clone() : me.pos.clone().addScaledVector(me.aim, 6), e.shiftKey);
   if (k === 'x' && !e.repeat) orderOthers('hold');
   if (k === 'c' && !e.repeat) orderOthers('escort');
+  if (k === 'f' && !e.repeat) passAction();
   if (k === 'g' && !e.repeat && bag.carrier === me) dropBag(me, `${T(me)} dropped it`);
   if (k === 'v' && !e.repeat) toggleView();
   if (k === 'm' && !e.repeat) setMute(!muted);
@@ -857,7 +1213,7 @@ addEventListener('blur', () => { input.keys.clear(); input.fire = input.act = in
 $('#roster').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) switchTo(Number(b.dataset.i)); });
 document.querySelectorAll('[data-order]').forEach((b) => b.addEventListener('click', () => {
   const kind = b.dataset.order;
-  if (kind === 'move') { moveArmed = !moveArmed; if (moveArmed) feed('Tap the field or minimap to send the other four', 'mine'); paintUI(); return; }
+  if (kind === 'move') { moveArmed = !moveArmed; if (!moveArmed) setPreview(null); else feed(touchUI ? 'Tap the field or minimap to place the marks, then Send' : 'Click where two teammates should go (Shift-click: all four)', 'mine'); paintUI(); return; }
   orderOthers(kind);
 }));
 $('#drop').onclick = () => { if (bag.carrier === me) dropBag(me, `${T(me)} dropped it`); };
@@ -874,7 +1230,7 @@ if (touchUI) {
   stick.addEventListener('pointermove', move);
   const up = (e) => { if (e.pointerId !== sid) return; sid = null; input.stick.set(0, 0); knob.style.transform = ''; };
   stick.addEventListener('pointerup', up); stick.addEventListener('pointercancel', up);
-  const hold = (el, key) => { el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); input[key] = true; el.classList.add('on'); }); const off = () => { input[key] = false; el.classList.remove('on'); }; el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); };
+  const hold = (el, key) => { el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); input[key] = true; if (key === 'fire') input.tapFire = true; el.classList.add('on'); }); const off = () => { input[key] = false; el.classList.remove('on'); }; el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); };
   hold($('#fire'), 'fire'); hold($('#act'), 'act');
 }
 
@@ -934,11 +1290,17 @@ window.__bb = {
   get units() { return units.map((u) => ({ side: u.side, i: u.i, ticker: u.card.ticker, role: u.role.key, hp: Math.round(u.hp), alive: u.alive, x: +u.pos.x.toFixed(2), z: +u.pos.z.toFixed(2), order: u.order.kind, acting: u.acting })); },
   get fps() { const v = fpsN / Math.max(.001, fpsAcc); fpsAcc = 0; fpsN = 0; return Math.round(v); },
   get shots() { return shotStats; },
+  get offMap() { return offMapShare(); },
+  feedLog,
+  get hud() { return { next: $('#next-line').textContent, bag: $('#bag-line').textContent, escort: $('#escort-who').textContent, pass: $('#pass').hidden ? '' : $('#pass').textContent.trim(), coach: !$('#coach').hidden, help: $('#help').open, carrier: bag?.carrier?.card.ticker ?? null, me: me?.card.ticker }; },
+  get orders() { return units.filter((u) => u.side === 0).map((u) => ({ i: u.i, t: u.card.ticker, order: u.order.kind, anchor: u.order.kind === 'escort' && u !== me ? escortAnchor(u)?.card.ticker : null })); },
   sites: SITES, sees: (a, b) => sees(new THREE.Vector3(a[0], 0, a[1]), new THREE.Vector3(b[0], 0, b[1])),
   qa: new URLSearchParams(location.search).has('qa') ? {
     teleport(side, i, x, z) { const u = units.find((v) => v.side === side && v.i === i); u.pos.set(x, 0, z); collide(u.pos); u.path = []; },
     hp(side, i, v) { const u = units.find((w) => w.side === side && w.i === i); if (v <= 0) eliminate(u, units.find((w) => w.side !== side && w.alive)); else u.hp = v; },
     freezeBots(on = true, side = 1) { for (const u of units) if (u.side === side) u.role = { ...u.role, speed: on ? 0 : arenaRole(u.card.role).speed, range: on ? 0 : arenaRole(u.card.role).range }; },
     clock(v) { round.clock = v; },
+    speed(k) { timeScale = k; },
+    botSite(k) { bot.site = k; bot.switched = true; },
   } : undefined,
 };
