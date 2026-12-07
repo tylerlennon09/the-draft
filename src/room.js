@@ -1,6 +1,7 @@
 // Draft Night room logic: pure state transitions, no I/O. `now` is injected for tests.
 import { randomBytes } from 'node:crypto';
 import { freezePool, LOCATIONS, STANCES } from './pool.js';
+import { canDraftTier, TOP_TIER_LIMIT } from '../public/tiers.js';
 import { newMatch, resolveExchange, finalize } from './match.js';
 import { BOT, botPick, botMove } from './bot.js';
 export { power } from './match.js';
@@ -126,6 +127,7 @@ export function pick(room, { token, cardId, pickNo, now }) {
   const card = room.pool.cards.find((c) => c.id === cardId);
   if (!card) err(400, 'unknown_card', 'That coin is not in this room\'s pool.');
   if (room.picks.some((p) => p.cardId === cardId)) err(409, 'taken', `${card.ticker} has already been drafted.`);
+  if (!canDraftTier(tiersHeld(room, side), card.tier)) err(409, 'tier_limit', `A five can hold ${TOP_TIER_LIMIT} Red Sweep coins. Pick a Flush or Wick coin.`);
   applyPick(room, side, card, now, false);
 }
 
@@ -133,10 +135,14 @@ export function pick(room, { token, cardId, pickNo, now }) {
 export function tick(room, now) {
   if (room.status !== 'drafting' || now < room.deadline) return false;
   const taken = new Set(room.picks.map((p) => p.cardId));
-  const best = room.pool.cards.filter((c) => !taken.has(c.id)).sort((a, b) => a.rank - b.rank)[0];
+  const held = tiersHeld(room, onClock(room));
+  const best = room.pool.cards.filter((c) => !taken.has(c.id) && canDraftTier(held, c.tier)).sort((a, b) => a.rank - b.rank)[0];
   applyPick(room, onClock(room), best, now, true);
   return true;
 }
+
+/** Tiers a side has drafted so far (the top-tier limit reads this). */
+export const tiersHeld = (room, side) => room.picks.filter((p) => p.side === side).map((p) => room.pool.cards.find((c) => c.id === p.cardId)?.tier);
 
 export const lineup = (room, side) => room.picks.filter((p) => p.side === side).map((p) => ({ ...room.pool.cards.find((c) => c.id === p.cardId), pickNo: p.n }));
 

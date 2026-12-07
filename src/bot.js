@@ -4,6 +4,7 @@
 import { LOCATIONS, STANCES } from './pool.js';
 import { resolveExchange, holds } from './match.js';
 import { arenaRole } from '../public/roles.js';
+import { canDraftTier } from '../public/tiers.js';
 
 export const BOT = Object.freeze({
   name: 'Bot 1',
@@ -17,8 +18,9 @@ export const BOT = Object.freeze({
  */
 export function botPick(room, rng = Math.random) {
   const taken = new Set(room.picks.map((p) => p.cardId));
-  const open = room.pool.cards.filter((c) => !taken.has(c.id));
   const side = room.seats.findIndex((x) => x?.bot);
+  const held = room.picks.filter((p) => p.side === side).map((p) => room.pool.cards.find((c) => c.id === p.cardId).tier);
+  const open = room.pool.cards.filter((c) => !taken.has(c.id) && canDraftTier(held, c.tier));
   const have = room.picks.filter((p) => p.side === side).map((p) => arenaRole(room.pool.cards.find((c) => c.id === p.cardId).role).key);
   const late = have.length >= 3;
   const cost = (c) => {

@@ -6,13 +6,19 @@ import { join, extname, dirname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRoom, createSoloRoom, botAct, joinRoom, pick, tick, commit, rematch, enterArena, view, GameError, seatOf } from './src/room.js';
 
-import { freezePool } from './src/pool.js';
+import { freezePool, useBoardSource, FROZEN_BOARD } from './src/pool.js';
+import { createBoardService } from './src/board/board.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(ROOT, 'public');
 const DATA = process.env.DATA_DIR || join(ROOT, 'data');
 const PORT = Number(process.env.PORT || 5180);
 const now = () => Date.now();
+
+// One shared live board for every new draft (src/board). Rooms freeze it at creation; see docs/DRAFT_POOL.md.
+const board = createBoardService({ dataDir: DATA, frozen: FROZEN_BOARD });
+useBoardSource(() => board.current());
+board.start();
 
 const rooms = new Map();
 const streams = new Map(); // roomId -> Set<{res, token}>
@@ -50,11 +56,11 @@ const getRoom = (id) => rooms.get(id) ?? (() => { throw new GameError(404, 'no_r
 async function api(req, res, url) {
   const parts = url.pathname.split('/').filter(Boolean); // api, rooms, :id, action
   if (req.method === 'GET' && url.pathname === '/api/board') {
-    const { mode, version, pricesFrom, pricesTo, cards } = freezePool('home', now());
+    const { mode, status, updatedAt, version, pricesFrom, pricesTo, capMetric, cards } = freezePool('home', now());
     return send(res, 200, {
-      mode, version, pricesFrom, pricesTo,
-      cards: cards.map(({ id, name, ticker, art, hype, role, homeTurf, ability, stats, live, colors, glyph }) => ({
-        id, name, ticker, art, hype, role, homeTurf, ability, stats, quotedAt: live?.quotedAt, colors, glyph,
+      mode, status, updatedAt, version, pricesFrom, pricesTo, capMetric,
+      cards: cards.map(({ id, name, ticker, art, hype, role, tier, homeTurf, ability, stats, live, colors, glyph }) => ({
+        id, name, ticker, art, hype, role, tier, homeTurf, ability, stats, quotedAt: live?.quotedAt, mint: live?.mint, colors, glyph,
       })),
     });
   }
@@ -101,7 +107,15 @@ async function api(req, res, url) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
-    if (url.pathname === '/healthz') return send(res, 200, { ok: true, rooms: rooms.size, commit: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7) });
+    if (url.pathname === '/healthz') { const b = board.current(); return send(res, 200, { ok: true, rooms: rooms.size, commit: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7), board: { status: b.status, updatedAt: b.updatedAt, lastAttemptAt: b.lastAttemptAt && new Date(b.lastAttemptAt).toISOString() } }); }
+    if (url.pathname.startsWith('/board-art/')) {
+      const name = url.pathname.slice('/board-art/'.length);
+      if (!/^[a-f0-9]{16}.(png|jpg|webp|gif)$/.test(name) || !board.artDir) return send(res, 404, { error: 'not_found' });
+      const data = await readFile(join(board.artDir, name)).catch(() => null);
+      if (!data) return send(res, 404, { error: 'not_found' });
+      res.writeHead(200, { 'content-type': TYPES[extname(name)], 'cache-control': 'public, max-age=604800, immutable', 'x-content-type-options': 'nosniff' });
+      return res.end(data);
+    }
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     let p = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
     if (!p || p.startsWith('r/') || p.startsWith('r\\')) p = 'index.html';

@@ -1,6 +1,7 @@
 // Fixed sample pool for the first Draft Night preview. Its gameplay traits are also worn by the frozen
 // Pump.fun board (src/frozen.js) when that board is present.
 import { loadFrozenBoard, frozenCards } from './frozen.js';
+import { TIERS, tierAt } from '../public/tiers.js';
 //
 // source: "brief-sample"     -> named in the CHILLGUY example from Grok's Attention Wars report (via PROJECT_BRIEF.md)
 // source: "preview-fixture"  -> interim filler invented to unblock the draft. NOT Grok recommendations.
@@ -114,29 +115,42 @@ export const POOL_VERSION = 'dn-preview-pool-v1';
 export const FROZEN_BOARD = loadFrozenBoard();
 
 /**
- * Deep-copy the pool and stamp a frozen snapshot + per-card edition for one room. Uses the frozen Pump.fun board
- * (src/frozen.js) when it is present, otherwise the sample pool.
+ * Deep-copy the board into one room's pool. `source` is the board service's current() result
+ * ({ board, status, updatedAt }) or a bare board; with no board the sample pool is used.
+ * The copy is the room's snapshot: coins, caps, tiers and loadouts stay fixed from first pick to the last rematch.
  */
-export function freezePool(roomId, at, board = FROZEN_BOARD) {
+let boardSource = () => FROZEN_BOARD;
+/** Where new drafts get their board: the server points this at the live board service. */
+export function useBoardSource(fn) { boardSource = fn ?? (() => FROZEN_BOARD); }
+
+export function freezePool(roomId, at, source = boardSource()) {
   const tag = roomId.slice(0, 4).toUpperCase();
+  const src = source && Object.hasOwn(source, 'board') ? source : { board: source, status: 'fallback' };
+  const board = src.board;
   if (board) {
-    return {
-      version: board.version, mode: 'frozen', snapshotAt: new Date(at).toISOString(),
-      pricesFrom: board.pricesFrom, pricesTo: board.pricesTo, note: board.note,
-      cards: frozenCards(BASE_POOL, board).map((c, i) => ({
+    const live = board.mode === 'live';
+    return deepFreeze({
+      version: board.version, mode: live ? 'live' : 'frozen', status: live ? src.status : 'fallback', snapshotAt: new Date(at).toISOString(),
+      updatedAt: live ? board.fetchedAt : null, pricesFrom: board.pricesFrom, pricesTo: board.pricesTo,
+      note: live ? board.note : `Saved board from ${String(board.pricesFrom ?? '').slice(0, 10)}. The live board is unavailable, so these caps are not current.`,
+      capMetric: board.capMetric ?? 'DEX Screener market cap at export',
+      cards: frozenCards(BASE_POOL, board, live ? 'pump-live' : 'pump-frozen').map((c, i) => ({
         ...c,
         edition: `DN-${tag}-P${String(i + 1).padStart(2, '0')}`,
         editionLabel: `Draft Night · Pump.fun board · Ed. ${String(i + 1).padStart(2, '0')}/16`,
       })),
-    };
+    });
   }
-  return {
+  return deepFreeze({
     version: POOL_VERSION, mode: 'sample',
     snapshotAt: new Date(at).toISOString(),
-    cards: BASE_POOL.map((c, i) => ({
+    cards: [...BASE_POOL].sort((a, b) => a.rank - b.rank).map((c, i) => ({
       ...JSON.parse(JSON.stringify(c)),
-      edition: `DN-${roomId.slice(0, 4).toUpperCase()}-${String(i + 1).padStart(2, '0')}`,
+      tier: tierAt(i), loadout: { ...TIERS[tierAt(i)].attack },
+      edition: `DN-${tag}-${String(i + 1).padStart(2, '0')}`,
       editionLabel: `Draft Night Preview · Ed. ${String(i + 1).padStart(2, '0')}/16`,
     })),
-  };
+  });
 }
+
+function deepFreeze(o) { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; }

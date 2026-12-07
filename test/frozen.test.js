@@ -20,26 +20,29 @@ test('frozen board: 16 real Pump.fun coins, each with cached art on disk, a quot
   assert.equal(new Set(FROZEN_BOARD.cards.map((c) => c.ticker.toLowerCase())).size, 16, 'one card per ticker');
 });
 
-test('frozen board: both room types draft it; gameplay traits and card ids are the archetypes, values are frozen', () => {
+test('frozen board: both room types draft it as the labeled fallback; card ids and gameplay traits are the archetypes', () => {
   const { room: solo } = createSoloRoom({ name: 'Socio', now: 1_000 });
-  assert.equal(solo.pool.mode, 'frozen');
+  assert.equal(solo.pool.mode, 'frozen'); assert.equal(solo.pool.status, 'fallback');
+  assert.match(solo.pool.note, /not current/);
   assert.equal(solo.pool.cards.length, 16);
   const byId = new Map(BASE_POOL.map((b) => [b.id, b]));
   for (const c of solo.pool.cards) {
     const b = byId.get(c.id);
     assert.ok(b, 'card id is an archetype id, so draft, bot and match rules are unchanged');
-    assert.deepEqual([c.role, c.hype, c.rank, c.homeTurf, c.ability.kind], [b.role, b.hype, b.rank, b.homeTurf, b.ability.kind]);
-    assert.ok(c.live.mint && c.art);
+    assert.deepEqual([c.role, c.hype, c.homeTurf, c.ability.kind], [b.role, b.hype, b.homeTurf, b.ability.kind]);
+    assert.ok(c.live.mint && c.art && c.tier && c.loadout);
     assert.ok(!c.ability.text.includes(b.name), 'ability text names the real coin, not the archetype');
   }
+  assert.equal(new Set(solo.pool.cards.map((c) => c.id)).size, 16, 'every archetype used once');
   const { room, token } = createRoom({ name: 'Socio', now: 1_000 });
   joinRoom(room, { invite: room.invite, name: 'Cupsey', now: 2_000 });
   assert.equal(room.pool.mode, 'frozen');
-  assert.deepEqual(room.pool.cards.map((c) => c.live.priceUsd), solo.pool.cards.map((c) => c.live.priceUsd), 'every room shows the same frozen prices');
+  assert.deepEqual(room.pool.cards.map((c) => [c.live.mint, c.tier, c.id]), solo.pool.cards.map((c) => [c.live.mint, c.tier, c.id]), 'same board, same tiers and roles');
   assert.ok(token);
 });
 
-test('without the board file the sample pool is used, labeled as before', () => {
+test('without the board file the sample pool is used, ranked, with tiers', () => {
   const p = freezePool('abcd', 0, null);
-  assert.equal(p.mode, 'sample'); assert.equal(p.cards[0].id, BASE_POOL[0].id); assert.equal(p.cards[0].art, undefined);
+  assert.equal(p.mode, 'sample'); assert.equal(p.cards[0].rank, 1); assert.equal(p.cards[0].art, undefined);
+  assert.equal(p.cards[0].tier, 'sweep'); assert.equal(p.cards[15].tier, 'wick');
 });
