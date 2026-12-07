@@ -178,3 +178,14 @@ kbd { font: 700 10px/1 var(--body); padding: 2px 4px; border-radius: 4px; border
   .bb-confirm { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); transform: none; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 250px); justify-content: space-between; }
 }
 @media (max-width: 380px) { .bb-orders .chip-btn { padding: 4px 7px; } }
+
+/* red candle: the coin's tier attack. Crimson is reserved for candles (never side colours or incoming fire). */
+:root { --candle: #d11f3a; }
+.bb-candle { display: inline-flex; align-items: center; gap: 6px; border-color: #d11f3a88; }
+.bb-candle.ready { border-color: var(--candle); background: #d11f3a22; color: #ffd9de; }
+.bb-candle:disabled { opacity: .65; }
+.tier-dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: var(--candle); }
+.tier-dot.flush { width: 7px; height: 11px; }
+.tier-dot.wick { width: 4px; height: 11px; }
+.tier-dot.sweep { width: 11px; height: 11px; box-shadow: 0 0 0 2px #d11f3a55; }
+.bb-tag.marked b { border-color: var(--candle); box-shadow: 0 0 0 2px #d11f3a88; }

@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { arenaRole } from './roles.js';
 import { TIMING, newRound, stepRound, newMatch, recordRound, nextRound } from './breach-rules.js';
+import { TIERS, loadoutOf } from './tiers.js';
+import { candleState, candleReady, startCandle, stepCandle, cancelCandle, candleSpeed, sweepDamage, clampAim, candleStatus } from './candles.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
@@ -322,6 +324,8 @@ function makeUnit(card, side, i) {
     pos: g.position, vel: new THREE.Vector3(), aim: new THREE.Vector3(1, 0, 0), path: [], pathGoal: null, repath: 0,
     order: { kind: ally ? 'escort' : 'hold', point: null }, goal: null, cd: Math.random() * .3, focus: null, seenAt: -99, react: 0,
     acting: null, flash: 0, still: 0, lastHitBy: null,
+    loadout: loadoutOf(card), candle: candleState(loadoutOf(card)), candleAim: null, telegraph: null, markedUntil: -99, markSide: null, dodge: 0,
+    stats: { dmg: 0, kills: 0, candleHits: 0, where: null },
   };
 }
 
@@ -345,7 +349,7 @@ function sfx(kind) {
     if (audio.state === 'suspended') audio.resume();
     const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
     const spec = { fire: [520, 220, .06, 'square', .05], hit: [880, 600, .07, 'triangle', .08], out: [300, 90, .35, 'sawtooth', .09], bag: [660, 990, .18, 'sine', .1],
-      plant: [740, 740, .09, 'square', .06], tick: [1200, 1200, .05, 'sine', .05], win: [520, 1040, .5, 'triangle', .12], lose: [400, 160, .5, 'triangle', .1], interrupt: [300, 200, .15, 'square', .07] }[kind];
+      plant: [740, 740, .09, 'square', .06], tick: [1200, 1200, .05, 'sine', .05], win: [520, 1040, .5, 'triangle', .12], lose: [400, 160, .5, 'triangle', .1], interrupt: [300, 200, .15, 'square', .07], candle: [180, 90, .22, 'sawtooth', .09], windup: [140, 320, .9, 'sine', .07] }[kind];
     if (!spec) return;
     const [f0, f1, dur, type, vol] = spec; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + .02);
@@ -397,6 +401,8 @@ const orderLabel = (u) => ({ escort: 'Escort', hold: 'Hold', move: 'Move' })[u.o
 
 // ======================= ROUND FLOW =======================
 function clearUnits() {
+  for (const u of units) clearTelegraph(u);
+  for (const f of candleFx) scene.remove(f.g); candleFx.length = 0; sweepPlays.length = 0;
   for (const u of units) { scene.remove(u.g); u.tag.remove(); u.g.traverse((o) => { if (o.material && !Array.isArray(o.material) && o.material !== shadowMat) o.material.dispose?.(); }); }
   units = [];
 }
@@ -453,14 +459,14 @@ function endRound() {
   recordRound(match, round, survivors);
   const won = round.winner === 0;
   sfx(won ? 'win' : 'lose');
-  const last = match.rounds.at(-1); last.play = decisive;
+  const last = match.rounds.at(-1); last.play = decisive; last.summary = playSummary();
   setPreview(null); moveArmed = false; incoming.length = 0;
   if (match.rounds.length >= 2) { localStorage.setItem('bb:coach:attack', 'done'); localStorage.setItem('bb:coach:defend', 'done'); }
   const next = nextRound(match);
   $('#result-kicker').textContent = (practice ? 'Practice · ' : '') + (match.over ? 'Match over' : round.deciding ? 'Deciding round' : `Round ${round.n} result`);
   $('#result-title').textContent = match.over ? (match.winner === 0 ? 'You win Bag Breach' : 'Bot 1 wins Bag Breach') : (won ? `You take round ${round.n}` : `Bot 1 takes round ${round.n}`);
   $('#result-why').textContent = round.why;
-  $('#result-play').textContent = decisive ? `${match.over ? 'Deciding play' : 'Key play'}: ${decisive}` : '';
+  $('#result-play').textContent = last.summary || (decisive ? `${match.over ? 'Deciding play' : 'Key play'}: ${decisive}` : '');
   $('#result-rounds').innerHTML = match.rounds.map((r) => `<li>${r.deciding ? 'Deciding round' : `Round ${r.n}`} · ${r.attack === 0 ? 'you attacked' : 'you defended'} · ${r.winner === 0 ? 'won' : 'lost'}: ${esc(r.why)}</li>`).join('');
   const actions = $('#result-actions'); actions.replaceChildren();
   const btn = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = `btn ${cls}`; b.textContent = label; b.onclick = fn; actions.append(b); return b; };
@@ -478,6 +484,27 @@ function endRound() {
   }
   score();
   openDialog($('#result'));
+}
+/** One or two sentences on how the round was won: who did the objective, who held which part of the map, any big candle. */
+function playSummary() {
+  const w = round.winner, team = units.filter((u) => u.side === w);
+  const top = (list) => [...list].sort((a, b) => b.stats.dmg - a.stats.dmg)[0];
+  const say = (u) => `${T(u)}`, held = (u) => (u.stats.where ? ` held ${u.stats.where}` : ' covered');
+  let line = '';
+  if (/planted|breached/.test(round.why) && plantLine) {
+    const planter = units.find((u) => plantLine.startsWith(T(u))), help = top(team.filter((u) => u !== planter && u.stats.dmg > 0));
+    line = help ? `${say(planter)} planted at Site ${round.site} while ${say(help)}${held(help)}.` : `${say(planter)} planted at Site ${round.site}.`;
+  } else if (/defused/i.test(round.why)) {
+    const d = units.find((u) => decisive.startsWith(T(u))), help = top(team.filter((u) => u !== d && u.stats.dmg > 0));
+    line = d ? (help ? `${say(d)} defused at Site ${round.site} while ${say(help)}${held(help)}.` : `${say(d)} defused at Site ${round.site}.`) : '';
+  } else {
+    const best = top(team.filter((u) => u.stats.kills > 0));
+    if (best) line = `${say(best)}${best.stats.where ? ` won ${best.stats.where}` : ''} with ${best.stats.kills} takedown${best.stats.kills > 1 ? 's' : ''}.`;
+    if (/Time ran out/.test(round.why)) line = (w === round.defend ? 'The defence held until time ran out. ' : '') + line;
+  }
+  const sw = [...sweepPlays].sort((a, b) => b.hits - a.hits)[0];
+  if (sw) line += ` ${T(sw.u)}'s Red Sweep caught ${sw.hits} at ${sw.where}.`;
+  return line.trim();
 }
 function score() {
   const el = $('#score');
@@ -545,7 +572,7 @@ function assistTarget(u, aimDir, cone) {
   for (const e of enemiesOf(u)) {
     const to = e.pos.clone().sub(u.pos); const d = to.length(); if (d > u.role.range * 1.08 || !sees(u.pos, e.pos)) continue;
     const ang = aimDir ? to.normalize().angleTo(aimDir) : 0; if (ang > cone) continue;
-    const s = ang * 6 + d * .15; if (s < bestScore) { bestScore = s; best = e; }
+    const s = ang * 6 + d * .15 - (markedBy(e, u.side) ? 2 : 0); if (s < bestScore) { bestScore = s; best = e; }
   }
   return best;
 }
@@ -587,6 +614,7 @@ function shoot(u, target, aimDir) {
 }
 function damage(t, dmg, by) {
   if (!t.alive) return;
+  by.stats.dmg += Math.min(dmg, t.hp); by.stats.where = areaName(by.pos);
   t.hp -= dmg; t.flash = .12; t.lastHitBy = by;
   if (!reduced) t.pos.addScaledVector(t.pos.clone().sub(by.pos).setY(0).normalize(), .12); collide(t.pos);
   spark(t.pos, t === me ? 0xff6a4d : t.side === 0 ? 0xffd0a0 : 0xd8ffe4, .22, .26); if (t === me || by === me) sfx('hit');
@@ -596,7 +624,8 @@ function damage(t, dmg, by) {
   if (t.hp <= 0) eliminate(t, by);
 }
 function eliminate(t, by) {
-  t.alive = false; t.hp = 0; t.path = []; t.acting = null;
+  t.alive = false; t.hp = 0; t.path = []; t.acting = null; by.stats.kills++;
+  cancelCandle(t.candle, t.loadout); clearTelegraph(t);
   t.bodyMat.color.setHex(COL.out); t.coinGroup.position.y = .12; t.coinGroup.rotation.set(-Math.PI / 2, 0, 0); t.body.visible = false; t.facing.visible = false; t.base.material.opacity = .25; t.chevron.visible = false;
   t.tag.classList.add('out');
   sfx('out');
@@ -610,9 +639,134 @@ function eliminate(t, by) {
   }
 }
 
+// ======================= RED CANDLES =======================
+// Each coin's tier attack (public/tiers.js, rules in public/candles.js). Crimson candle bodies, never the mint/sand
+// side colours or the coral incoming-fire cue, so a candle always reads as "tier attack", not "whose side".
+const CANDLE = 0xd11f3a;
+const candleFx = [];
+const candleBody = new THREE.BoxGeometry(.22, 1, .22), candleWick = new THREE.CylinderGeometry(.025, .025, .5, 6);
+function dropCandle(at, height = 1.6, life = .55) {
+  if (reduced) { spark(at, CANDLE, .3, .35, .4); return; }
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: CANDLE, transparent: true, depthWrite: false });
+  const b = new THREE.Mesh(candleBody, mat); b.scale.y = height; b.position.y = height / 2; const w = new THREE.Mesh(candleWick, mat); w.position.y = height + .25; w.scale.y = 1 + height * .4;
+  g.add(b, w); g.position.copy(at).setY(5); scene.add(g); candleFx.push({ g, mat, t: life, t0: life });
+}
+function telegraphMesh(r) {
+  const g = new THREE.Group();
+  const ring = new THREE.Mesh(new THREE.RingGeometry(r - .18, r, 56), new THREE.MeshBasicMaterial({ color: CANDLE, side: THREE.DoubleSide, transparent: true, opacity: .9, depthWrite: false }));
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(r, 56), new THREE.MeshBasicMaterial({ color: CANDLE, side: THREE.DoubleSide, transparent: true, opacity: .16, depthWrite: false }));
+  ring.rotation.x = fill.rotation.x = -Math.PI / 2; ring.position.y = .07; fill.position.y = .06; g.add(fill, ring); g.userData.fill = fill; return g;
+}
+function clearTelegraph(u) { if (!u.telegraph) return; scene.remove(u.telegraph); u.telegraph.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); u.telegraph = null; }
+const markedBy = (e, side) => e.alive && e.markSide === side && e.markedUntil > now;
+/** Where your candle goes: the enemy nearest your aim (mouse) or the nearest in sight (touch), else straight ahead. */
+function candlePoint() {
+  const L = me.loadout, dir = touchUI || !input.aimValid ? null : input.aim.clone().sub(me.pos).setY(0).normalize();
+  let best = null, sc = Infinity;
+  for (const e of enemiesOf(me)) {
+    const to = e.pos.clone().sub(me.pos), d = to.length(); if (d > L.range + 1 || !sees(me.pos, e.pos) || now - e.seenAt > .5) continue;
+    const ang = dir ? to.normalize().angleTo(dir) : 0; if (ang > (dir ? .45 : Math.PI)) continue;
+    const v = ang * 6 + d * .15; if (v < sc) { sc = v; best = e; }
+  }
+  if (best) return best.pos.clone();
+  if (!touchUI && input.aimValid && L.kind === 'sweep') return input.aim.clone();
+  return me.pos.clone().addScaledVector(me.aim, Math.min(8, L.range));
+}
+/** Start this coin's candle at a ground point. Returns false if it is not ready. */
+function castCandle(u, point) {
+  if (!u.alive || u.acting) return false;
+  const L = u.loadout, aim = clampAim(u.pos, point, L.range), ev = startCandle(u.candle, L, aim);
+  if (!ev.length) return false;
+  u.candleAim = new THREE.Vector3(aim.x, 0, aim.z); u.aim.copy(u.candleAim.clone().sub(u.pos).setY(0).normalize());
+  if (u === me) coach.candle = true;
+  if (L.kind === 'sweep') {
+    u.telegraph = telegraphMesh(L.radius); u.telegraph.position.copy(u.candleAim); scene.add(u.telegraph); u.telegraphAt = now;
+    if (u.side === 0 || now - u.seenAt < 1) feed(`${T(u)} winds up a Red Sweep`, u.side === 0 ? 'mine' : 'theirs key');
+    if (u === me || u.side === 1) sfx('windup');
+  }
+  if (ev.includes('fire')) candleFire(u);
+  return true;
+}
+function candleFire(u) {
+  const L = u.loadout, dir = u.candleAim.clone().sub(u.pos).setY(0); if (dir.lengthSq() < .01) dir.copy(u.aim); dir.normalize();
+  if (u === me || u.side === 0) sfx('candle');
+  if (L.kind === 'sweep') {
+    clearTelegraph(u);
+    const c = u.candleAim; let hits = 0;
+    for (let k = 0; k < 5; k++) { const a = k / 5 * Math.PI * 2; dropCandle(c.clone().add(new THREE.Vector3(Math.cos(a) * L.radius * .55, 0, Math.sin(a) * L.radius * .55)), 1.2, .5); }
+    dropCandle(c, 2.4, .7); ping(c, CANDLE);
+    for (const e of enemiesOf(u)) {
+      const d = e.pos.distanceTo(c), dmg = sweepDamage(L, d);
+      if (!dmg || !sees(c, e.pos)) continue; // walls stop a sweep; waist cover does not
+      hits++; damage(e, dmg, u);
+    }
+    u.stats.candleHits += hits;
+    if (hits >= 2 || (hits && u.side === 0)) feed(`${T(u)}'s Red Sweep caught ${hits}`, u.side === 0 ? 'mine key' : 'theirs key');
+    if (hits >= 2) sweepPlays.push({ u, hits, where: areaName(c) });
+    return;
+  }
+  // Wick and Flush: a candle at the enemy nearest the aim line, in range and in sight
+  const cone = L.kind === 'flush' ? L.cone * 2 : .5;
+  let target = null, best = Infinity;
+  for (const e of enemiesOf(u)) {
+    const to = e.pos.clone().sub(u.pos), d = to.length(); if (d > L.range || !sees(u.pos, e.pos)) continue;
+    const ang = to.normalize().angleTo(dir); if (ang > cone) continue;
+    const sc = ang * 6 + d * .12 - (markedBy(e, u.side) ? 1.5 : 0); if (sc < best) { best = sc; target = e; }
+  }
+  const end = target ? target.pos.clone() : (firstBlock(u.pos, u.pos.clone().addScaledVector(dir, L.range), TALLS) ?? u.pos.clone().addScaledVector(dir, L.range));
+  tracer(u.pos, end, CANDLE, L.kind === 'wick' ? .05 : .075);
+  const covered = target && inCover(target.pos, u.pos);
+  const lands = target && Math.random() < (L.kind === 'wick' ? (covered ? .5 : 1) : (covered ? .6 : .88));
+  if (!lands) { if (covered) { const b = firstBlock(u.pos, target.pos, WAISTS); if (b) spark(b, 0xe6ba87, .14, .3, .9); } else spark(end, 0x8b8f86, .12, .3, .15); return; }
+  dropCandle(target.pos, L.kind === 'wick' ? 1 : .8, .4);
+  let dmg = L.damage; if (target.role.holdArmor && target.vel.length() < .3) dmg *= target.role.holdArmor;
+  u.stats.candleHits++;
+  if (L.kind === 'wick') {
+    target.markedUntil = now + L.mark; target.markSide = u.side; memory[u.side].set(target, { pos: target.pos.clone(), t: now });
+    if (u.side === 0) { target.seenAt = now; if (u === me) feed(`${T(target)} is marked · your squad focuses it`, 'mine'); }
+  }
+  damage(target, dmg, u);
+}
+/** A Red Sweep ring this coin stands in, if any (the enemy's, mid-windup). */
+function sweepThreat(u) {
+  for (const e of units) if (e.side !== u.side && e.telegraph && e.candle.phase === 'windup' && u.pos.distanceTo(e.candleAim) < e.loadout.radius + .5) return e;
+  return null;
+}
+/** Bots and teammates read a target and decide whether to spend the candle on it. */
+function aiCandle(u, target) {
+  if (!candleReady(u.candle) || u.acting || u.react < .5) return;
+  const L = u.loadout, d = u.pos.distanceTo(target.pos);
+  if (d > L.range) return;
+  if (L.kind === 'wick') { if (!markedBy(target, u.side)) castCandle(u, target.pos); return; }
+  if (L.kind === 'flush') { if (d < L.range * .85) castCandle(u, target.pos); return; }
+  // Red Sweep: worth a charge on two or more, on the bag, or on a coin planting/defusing or parked in cover
+  const crowd = enemiesOf(u).filter((e) => e.pos.distanceTo(target.pos) < L.radius && sees(u.pos, e.pos)).length;
+  if (crowd >= 2 || target === bag.carrier || target.acting || (target.vel.length() < .3 && inCover(target.pos, u.pos))) castCandle(u, target.pos);
+}
+function stepCandles(dt) {
+  for (const u of units) {
+    if (!u.alive) continue;
+    for (const ev of stepCandle(u.candle, u.loadout, dt)) if (ev === 'fire') candleFire(u);
+    if (u.telegraph) {
+      if (u.candle.phase !== 'windup') clearTelegraph(u);
+      else { const p = 1 - u.candle.t / u.loadout.windup; u.telegraph.userData.fill.material.opacity = .12 + p * .3; u.telegraph.userData.fill.scale.setScalar(Math.max(.05, p)); }
+    }
+  }
+}
+const sweepPlays = [];
+/** Where a coin is, in the words the HUD and the play summary use. */
+function areaName(p) {
+  const site = Object.keys(SITES).find((k) => p.distanceTo(SITES[k]) < SITE_R + 2.5);
+  if (site) return `Site ${site}`;
+  if (p.x < -15) return round?.attack === 0 ? 'the attack spawn' : 'their spawn';
+  if (p.z < -8) return 'A Long'; if (p.z > 8) return 'B Long';
+  return 'Mid';
+}
+
 // ======================= MOVEMENT =======================
 let now = 0;
 function steer(u, dir, dt, speedScale = 1) {
+  speedScale *= candleSpeed(u.candle, u.loadout);
   const max = u.role.speed * speedScale * (bag.carrier === u ? .9 : 1) * (u.acting ? 0 : 1);
   const want = dir.lengthSq() > 1e-4 ? dir.clone().setY(0).normalize().multiplyScalar(max * Math.min(1, dir.length())) : new THREE.Vector3();
   const accel = want.lengthSq() > u.vel.lengthSq() ? 34 : 26;
@@ -643,6 +797,7 @@ function updateSight() {
       if (u.pos.distanceTo(e.pos) < 24 && sees(u.pos, e.pos)) { memory[u.side].set(e, { pos: e.pos.clone(), t: now }); if (u.side === 0) e.seenAt = now; }
     }
   }
+  for (const e of units) if (markedBy(e, 0) || markedBy(e, 1)) { memory[e.markSide].set(e, { pos: e.pos.clone(), t: now }); if (e.markSide === 0) e.seenAt = now; }
   for (const m of memory) for (const [e, v] of m) if (!e.alive || now - v.t > 6) m.delete(e);
 }
 const known = (side, maxAge = 3) => [...memory[side]].filter(([, v]) => now - v.t <= maxAge).map(([e, v]) => ({ e, pos: v.pos }));
@@ -789,7 +944,8 @@ function aiCombat(u, dt) {
   if (!target) { u.react = 0; u.focus = null; return 1; }
   const dir = target.pos.clone().sub(u.pos).normalize(); u.aim.copy(dir);
   u.react += dt;
-  if (u.react > .35 && u.cd <= 0 && !u.acting) shoot(u, target, dir);
+  aiCandle(u, target);
+  if (u.react > .35 && u.cd <= 0 && !u.acting && u.candle.phase === 'ready') shoot(u, target, dir);
   // slow to fire instead of shooting at a run; Marksmen plant their feet; a Move order keeps them moving
   if (u.acting || u.order.kind === 'move') return 1;
   if (u === bag.carrier) return .75;
@@ -952,6 +1108,7 @@ function step(dt) {
     return;
   }
   for (const u of units) { u.cd = Math.max(0, u.cd - dt); u.flash = Math.max(0, u.flash - dt); u.actBlock = Math.max(0, (u.actBlock ?? 0) - dt); }
+  stepCandles(dt);
   if ((sightAt -= dt) <= 0) { updateSight(); sightAt = .12; }
   if ((botAt -= dt) <= 0) { botBrain(); botAt = .35; }
   if ((allyAt -= dt) <= 0) { for (const u of living(0)) if (u !== me) allyThink(u); allyAt = .3; }
@@ -974,7 +1131,8 @@ function step(dt) {
     if (input.aimValid && !touchUI) { const a = input.aim.clone().sub(me.pos).setY(0); if (a.lengthSq() > .01) me.aim.copy(a.normalize()); }
     else if (dir.lengthSq() > .02) me.aim.copy(dir.clone().normalize());
     // a quick tap still fires once, even when it lands between two simulation steps
-    if ((input.fire || input.mouseFire || input.tapFire) && me.cd <= 0 && !me.acting) {
+    if (input.candle) { input.candle = false; castCandle(me, candlePoint()); }
+    if ((input.fire || input.mouseFire || input.tapFire) && me.cd <= 0 && !me.acting && me.candle.phase === 'ready') {
       input.tapFire = false;
       const t = assistTarget(me, touchUI ? null : me.aim, touchUI ? Math.PI : input.aimValid ? .42 : 1.1);
       shoot(me, t, t ? t.pos.clone().sub(me.pos).normalize() : me.aim.clone());
@@ -985,6 +1143,12 @@ function step(dt) {
   for (const u of units) {
     if (!u.alive || u === me) continue;
     const pace = aiCombat(u, dt);
+    // a Red Sweep ring is the counterplay cue: step out after a short read (a plant or defuse nearly done stays)
+    const ring = sweepThreat(u);
+    if (ring && (u.dodge += dt) > .3 + (u.i % 3) * .12 && !(u.acting && Math.max(round.plant, round.defuse) > .7)) {
+      u.acting = null; const away = u.pos.clone().sub(ring.candleAim).setY(0); if (away.lengthSq() < .01) away.set(1, 0, 0);
+      steer(u, away.normalize(), dt); continue;
+    } else if (!ring) u.dodge = 0;
     if (u.acting) { steer(u, new THREE.Vector3(), dt); continue; }
     const p2 = catchUp(u, pace);
     if (p2 === 0) steer(u, new THREE.Vector3(), dt); else followPath(u, dt, p2);
@@ -1110,6 +1274,7 @@ function drawUnits(dt) {
       u.tag.querySelector('.bag').hidden = bag.carrier !== u; u.tag.querySelector('.you').hidden = u !== me;
       const act = u.acting === 'plant' ? `Planting ${Math.floor(round.plant * 100)}%` : u.acting === 'defuse' ? `Defusing ${Math.floor(round.defuse * 100)}%` : '';
       const a = u.tag.querySelector('.act'); if (a.textContent !== act) a.textContent = act;
+      u.tag.classList.toggle('marked', u.side === 1 && markedBy(u, 0));
     }
   }
 }
@@ -1149,6 +1314,7 @@ function drawFx(dt) {
       el.style.transform = `rotate(${a + Math.PI / 2}rad)`; el.style.opacity = String(Math.min(1, inc.t / .6));
     });
   }
+  for (let k = candleFx.length - 1; k >= 0; k--) { const f = candleFx[k]; f.t -= dt; const p = 1 - f.t / f.t0; f.g.position.y = Math.max(0, 5 * (1 - p * 3)); f.mat.opacity = p < .6 ? 1 : Math.max(0, (1 - p) / .4); if (f.t <= 0) { scene.remove(f.g); f.mat.dispose(); candleFx.splice(k, 1); } }
   drawMoveMarks();
   for (let k = pings.length - 1; k >= 0; k--) { const p = pings[k]; p.t -= dt; p.m.scale.setScalar(1 + (1.2 - p.t) * 3); p.m.material.opacity = p.t / 1.2; if (p.t <= 0) { scene.remove(p.m); p.m.geometry.dispose(); p.m.material.dispose(); pings.splice(k, 1); } }
 }
@@ -1160,6 +1326,7 @@ function drawMini() {
   for (const [k, s] of Object.entries(SITES)) { mg.fillStyle = '#e6ba8733'; mg.beginPath(); mg.arc(X(s.x), Z(s.z), SITE_R * sx, 0, 7); mg.fill(); mg.fillStyle = '#e6ba87'; mg.font = '800 12px system-ui'; mg.fillText(k, X(s.x) - 4, Z(s.z) + 4); }
   for (const b of BOXES) { mg.fillStyle = b.tall ? '#6b746c' : '#8a6f4c'; mg.fillRect(X(b.minX), Z(b.minZ), b.w * sx, b.d * sz); }
   for (const u of units) {
+    if (u.side === 1 && u.alive && markedBy(u, 0)) { mg.strokeStyle = '#ff4d63'; mg.lineWidth = 2; mg.strokeRect(X(u.pos.x) - 5, Z(u.pos.z) - 5, 10, 10); mg.lineWidth = 1; }
     if (u.side === 1 && u.alive && now - u.seenAt > .35) { const m = memory[0].get(u); if (m) { mg.strokeStyle = '#e6ba8777'; mg.strokeRect(X(m.pos.x) - 3, Z(m.pos.z) - 3, 6, 6); } continue; }
     const x = X(u.pos.x), z = Z(u.pos.z);
     mg.fillStyle = !u.alive ? '#555' : u.side === 0 ? '#a7d9b5' : '#e6ba87';
@@ -1181,6 +1348,7 @@ function paintHud() {
   $('#progress-bar').style.width = `${p * 100}%`; $('#progress-text').textContent = round.phase === 'planted' ? `Defusing ${Math.floor(p * 100)}%` : `Planting ${Math.floor(p * 100)}%`;
   const nx = nextHint(); if ($('#next-line').textContent !== nx) $('#next-line').textContent = nx;
   paintCoach();
+  if (me) { const st = candleStatus(me.candle, me.loadout, me.loadout.name), cb = $('#candle'), html = `<i class="tier-dot ${me.loadout.tier}"></i>${esc(st.text)}${touchUI ? '' : ' <kbd>Q</kbd>'}`; if (cb.innerHTML !== html) cb.innerHTML = html; cb.classList.toggle('ready', st.ready); cb.disabled = !st.ready || !me.alive; cb.title = TIERS[me.loadout.tier].preview + ' ' + TIERS[me.loadout.tier].tradeoff; }
   const ia = interactState(me); const act = $('#act'); act.textContent = ia.label; act.disabled = !ia.can; act.classList.toggle('ready', ia.can);
   paintUI();
 }
@@ -1243,6 +1411,8 @@ $('#move-send').onclick = () => { if (preview.point) orderOthers('move', preview
 $('#move-all').onclick = () => { if (preview.point) orderOthers('move', preview.point, true); };
 $('#move-cancel').onclick = () => { setPreview(null); moveArmed = false; feed('Move cancelled · orders unchanged', 'mine'); paintUI(); };
 $('#pass').onclick = () => passAction();
+$('#candle').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); input.candle = true; });
+$('#candle').addEventListener('click', (e) => { if (e.detail === 0) input.candle = true; });
 const typing = () => document.activeElement?.tagName === 'INPUT' || [...document.querySelectorAll('dialog')].some((d) => d.open);
 addEventListener('keydown', (e) => {
   if (typing()) return;
@@ -1256,6 +1426,7 @@ addEventListener('keydown', (e) => {
   if (k === 'x' && !e.repeat) orderOthers('hold');
   if (k === 'c' && !e.repeat) orderOthers('escort');
   if (k === 'f' && !e.repeat) passAction();
+  if (k === 'q' && !e.repeat) input.candle = true;
   if (k === 'g' && !e.repeat && bag.carrier === me) dropBag(me, `${T(me)} dropped it`);
   if (k === 'v' && !e.repeat) toggleView();
   if (k === 'm' && !e.repeat) setMute(!muted);
@@ -1346,7 +1517,8 @@ try {
 window.__bb = {
   get round() { return round; }, get match() { return match; }, get bag() { return { state: bag?.state, carrier: bag?.carrier?.card.ticker, pos: bag?.pos }; },
   get me() { return me && { ticker: me.card.ticker, role: me.role.key, hp: me.hp, pos: me.pos.clone(), alive: me.alive }; },
-  get units() { return units.map((u) => ({ side: u.side, i: u.i, ticker: u.card.ticker, role: u.role.key, hp: Math.round(u.hp), alive: u.alive, x: +u.pos.x.toFixed(2), z: +u.pos.z.toFixed(2), order: u.order.kind, acting: u.acting })); },
+  get units() { return units.map((u) => ({ side: u.side, i: u.i, ticker: u.card.ticker, role: u.role.key, hp: Math.round(u.hp), alive: u.alive, x: +u.pos.x.toFixed(2), z: +u.pos.z.toFixed(2), order: u.order.kind, acting: u.acting, tier: u.loadout.tier, candle: u.candle.phase, charges: u.candle.charges, cd: +u.candle.cd.toFixed(1), dmg: Math.round(u.stats.dmg), kills: u.stats.kills, candleHits: u.stats.candleHits, marked: markedBy(u, 1 - u.side) })); },
+  get summary() { return $('#result-play').textContent; },
   get fps() { const v = fpsN / Math.max(.001, fpsAcc); fpsAcc = 0; fpsN = 0; return Math.round(v); },
   get shots() { return shotStats; },
   get offMap() { return offMapShare(); },
@@ -1361,5 +1533,6 @@ window.__bb = {
     clock(v) { round.clock = v; },
     speed(k) { timeScale = k; }, oldEscort(on = true) { qaOldEscort = on; }, noScreen(on = true) { qaNoScreen = on; },
     botSite(k) { bot.site = k; bot.switched = true; },
+    candle(side, i, x, z) { const u = units.find((v) => v.side === side && v.i === i); return castCandle(u, new THREE.Vector3(x, 0, z)); },
   } : undefined,
 };
