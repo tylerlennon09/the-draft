@@ -31,7 +31,7 @@ const BOXES = [
   // mid and connector
   [0, 0, 2.4, 1, WAIST], [4.5, -2.5, 1, 1.6, WAIST], [-5, 2.5, 1, 1.6, WAIST], [9.5, 0, 1, 2.2, WAIST],
   // flank lanes
-  [3, -11, 1.6, 1, WAIST], [3, 11, 1.6, 1, WAIST], [-10.5, -14.5, 1, 1.4, WAIST], [-10.5, 14.5, 1, 1.4, WAIST],
+  [3, -11, 1.6, 1, WAIST], [3, 11, 1.6, 1, WAIST], [6.5, -15.9, 1.2, 1.2, WAIST], [6.5, 15.9, 1.2, 1.2, WAIST], [-10.5, -14.5, 1, 1.4, WAIST], [-10.5, 14.5, 1, 1.4, WAIST],
   // spawns
   [-19, -3, 1, 1.4, WAIST], [-19, 3, 1, 1.4, WAIST], [21.5, -3.5, 1.4, 1, WAIST], [21.5, 3.5, 1.4, 1, WAIST],
 ].map(([x, z, w, d, h], i) => ({ i, x, z, w, d, h, minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, tall: h >= 2 }));
@@ -389,6 +389,7 @@ function paintUI() {
   const anchor = bag?.carrier?.side === 0 && bag.carrier !== me ? `$${bag.carrier.card.ticker}` : 'you';
   $('#escort-who').textContent = round?.attack === 0 ? anchor : 'you';
   for (const b of $('#roster').children) b.classList.toggle('carrier', bag?.carrier?.side === 0 && bag.carrier.i === Number(b.dataset.i));
+  for (const u of units) { u.tag.querySelector('.bag').hidden = bag?.carrier !== u; u.tag.querySelector('.you').hidden = u !== me; }
   const kinds = new Set(units.filter((u) => u.side === 0 && u.alive && u !== me).map((u) => u.order.kind));
   for (const b of document.querySelectorAll('[data-order]')) b.setAttribute('aria-pressed', String(b.dataset.order === 'move' ? moveArmed || (kinds.size === 1 && kinds.has('move')) : kinds.size === 1 && kinds.has(b.dataset.order)));
 }
@@ -441,7 +442,8 @@ function setControlled(u, announce = true) {
   if (bag) bag.handTo = null;
   me = u; me.chevron.visible = true; me.tag.classList.add('me'); me.path = []; me.acting = null;
   if (announce) feed(`Now controlling ${T(u)} · ${u.role.label}`, 'mine');
-  paintUI();
+  // repaint every label now, not on the next HUD tick, so the bag line, Escort, Pass and the roster never disagree for a frame
+  if (round) paintHud(); else paintUI();
 }
 function switchTo(i) { const u = units.find((x) => x.side === 0 && x.i === i && x.alive); if (u && u !== me) setControlled(u); }
 
@@ -488,10 +490,12 @@ function dropBag(by, why) {
   if (bag.state !== 'carried') return;
   bag.state = 'dropped'; bag.pos.copy(by.pos).setY(0); bag.carrier = null; bag.droppedAt = now; bag.dropper = by; by.bag.visible = false; by.acting = null;
   feed(`Bag dropped · ${why}`, 'key'); sfx('interrupt'); ping(bag.pos, COL.sand);
+  paintHud();
 }
 function pickBag(u) {
   bag.state = 'carried'; bag.carrier = u; u.bag.visible = true;
   feed(`${T(u)} picked up the bag`, u.side === 0 ? 'mine key' : 'theirs key'); sfx('bag');
+  paintHud();
 }
 
 // ======================= COMBAT =======================
@@ -731,9 +735,41 @@ function allyThink(u) {
   // escort: the bag carrier on our side, else the coin you control
   const anchor = escortAnchor(u);
   if (!anchor || anchor === u) { u.goal = u.pos.clone(); return; }
-  const k = living(0).filter((x) => x !== anchor).indexOf(u);
-  const s = slot(anchor.pos, k, 4, 2.3);
-  if (!u.goal || u.goal.distanceTo(s) > 1.3) u.goal = open(...toCell(s.x, s.z)) ? s : anchor.pos.clone();
+  if (qaOldEscort) { const k = living(0).filter((x) => x !== anchor).indexOf(u), s = slot(anchor.pos, k, 4, 2.3); if (!u.goal || u.goal.distanceTo(s) > 1.3) u.goal = open(...toCell(s.x, s.z)) ? s : anchor.pos.clone(); return; }
+  const s = escortSlot(u, anchor);
+  if (!u.goal || u.goal.distanceTo(s) > .8) u.goal = s;
+}
+// escort shape around the anchor, turned with its heading: two beside and a little ahead, two behind, a step ahead of where it is now
+const ESCORT_SHAPE = [[-1.8, 1], [1.8, 1], [-1.3, -1.9], [1.3, -1.9]];
+function escortSlot(u, anchor) {
+  // only the coins actually escorting share the shape, so with a pair sent ahead the two escorts take the front slots
+  const crew = living(0).filter((x) => x !== anchor && x !== me && x.order.kind === 'escort'), n = Math.max(0, crew.indexOf(u)), k = n % 4;
+  const moving = anchor.vel.lengthSq() > .25, fwd = (moving ? anchor.vel : anchor.aim).clone().setY(0).normalize();
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x), [sx, sf] = ESCORT_SHAPE[k];
+  const ideal = anchor.pos.clone().addScaledVector(right, sx).addScaledVector(fwd, sf + (moving ? .5 : 0));
+  // squeezed (a door, a wall): take the nearest open spot the anchor can reach in a straight line, a body apart from
+  // the anchor and from the escorts placed before this one, so the squad files through instead of piling onto the bag
+  const taken = crew.slice(0, n).map((x) => x.goal).filter(Boolean);
+  const ok = (p) => open(...toCell(p.x, p.z)) && p.distanceTo(anchor.pos) > 1 && taken.every((g) => g.distanceTo(p) > 1.1) && walkable(anchor.pos, p);
+  if (ok(ideal)) return ideal;
+  for (const r of [.5, 1, 1.5, 2, 2.6]) for (let a = 0; a < 8; a++) {
+    const p = ideal.clone().add(new THREE.Vector3(Math.cos(a * Math.PI / 4) * r, 0, Math.sin(a * Math.PI / 4) * r));
+    if (ok(p)) return p;
+  }
+  return anchor.pos.clone().addScaledVector(fwd, -1.2 - k * .9);
+}
+/** Escorts that fall behind sprint to catch up and stop pausing to trade shots; returns the pace multiplier. */
+let qaOldEscort = false; // QA only: the PR #9 escort (ring around the anchor, no catch-up), for side-by-side runs
+function catchUp(u, pace) {
+  if (qaOldEscort || u.side !== 0 || round.attack !== 0 || u.order.kind !== 'escort') return pace;
+  const anchor = escortAnchor(u); if (!anchor || anchor === u || !anchor.alive) return pace;
+  const d = u.pos.distanceTo(anchor.pos); if (d < 3.5) return pace;
+  return Math.max(pace, d > 6 ? .9 : .6) * (1 + Math.min(.4, (d - 3.5) * .12));
+}
+/** Escorts within 6 m of the bag carrier you control, out of those escorting. */
+function squadWith() {
+  const crew = living(0).filter((x) => x !== me && x.order.kind === 'escort');
+  return { n: crew.filter((x) => x.pos.distanceTo(me.pos) < 6).length, of: crew.length };
 }
 /** Who Escort follows: the bag carrier on your side; the carrier itself (and everyone when nobody on your side has it) follows you. */
 function escortAnchor(u) { return bag.carrier?.side === 0 && bag.carrier !== u ? bag.carrier : me; }
@@ -777,7 +813,7 @@ function giveBag(from, to, verb) {
   bag.state = 'carried'; bag.carrier = to; bag.handTo = null; to.bag.visible = true;
   tracer(from.pos, to.pos, 0xe6ba87, .07); spark(to.pos, 0xe6ba87, .3, .4, 1.2); ping(to.pos, COL.sand);
   feed(`${T(from)} ${verb} ${T(to)}${to === me ? ' · you have the bag' : ''}`, 'mine key'); sfx('bag');
-  allyAt = 0; paintUI();
+  allyAt = 0; paintHud();
 }
 /** F / Pass bag. Carrying: hand it to the nearest teammate. Not carrying: take it from a teammate in reach, or call them over. */
 function passAction() {
@@ -831,7 +867,8 @@ function nextHint() {
     if (bag.state === 'dropped') return me.pos.distanceTo(bag.pos) < 1.6 ? key('Next · press E to pick up the bag', 'Next · tap Pick up bag') : 'Next · get the bag back (gold beam)';
     if (bag.carrier === me) {
       const s = inSite(me.pos); if (s) return key(`Next · hold E to plant at Site ${s}`, `Next · hold the action button to plant at Site ${s}`);
-      const t = passTarget();
+      const t = passTarget(), sq = squadWith();
+      if (!qaOldEscort && sq.of >= 2 && sq.n < Math.min(2, sq.of)) return `Next · squad catching up · ${sq.n} of ${sq.of} with you`;
       return `Next · carry the bag to A or B${t ? key(` · F passes to $${t.card.ticker}`, ` · Pass bag gives it to $${t.card.ticker}`) : ''}`;
     }
     if (bag.carrier) {
@@ -933,7 +970,8 @@ function step(dt) {
     if (!u.alive || u === me) continue;
     const pace = aiCombat(u, dt);
     if (u.acting) { steer(u, new THREE.Vector3(), dt); continue; }
-    if (pace === 0) steer(u, new THREE.Vector3(), dt); else followPath(u, dt, pace);
+    const p2 = catchUp(u, pace);
+    if (p2 === 0) steer(u, new THREE.Vector3(), dt); else followPath(u, dt, p2);
     if (!u.focus && u.vel.lengthSq() > .2) u.aim.copy(u.vel.clone().normalize());
   }
   separate();
@@ -1229,7 +1267,10 @@ if (touchUI) {
   const move = (e) => { if (e.pointerId !== sid) return; const dx = e.clientX - c0.x, dy = e.clientY - c0.y, m = Math.min(1, Math.hypot(dx, dy) / 52), a = Math.atan2(dy, dx); input.stick.set(Math.cos(a) * m, Math.sin(a) * m); knob.style.transform = `translate(${Math.cos(a) * m * 40}px, ${Math.sin(a) * m * 40}px)`; };
   stick.addEventListener('pointermove', move);
   const up = (e) => { if (e.pointerId !== sid) return; sid = null; input.stick.set(0, 0); knob.style.transform = ''; };
-  stick.addEventListener('pointerup', up); stick.addEventListener('pointercancel', up);
+  stick.addEventListener('pointerup', up); stick.addEventListener('pointercancel', up); stick.addEventListener('lostpointercapture', up);
+  // a stick never stays pushed after the page loses focus (a notification, an app switch)
+  const release = () => { sid = null; input.stick.set(0, 0); knob.style.transform = ''; };
+  addEventListener('blur', release); document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
   const hold = (el, key) => { el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); input[key] = true; if (key === 'fire') input.tapFire = true; el.classList.add('on'); }); const off = () => { input[key] = false; el.classList.remove('on'); }; el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); };
   hold($('#fire'), 'fire'); hold($('#act'), 'act');
 }
@@ -1300,7 +1341,7 @@ window.__bb = {
     hp(side, i, v) { const u = units.find((w) => w.side === side && w.i === i); if (v <= 0) eliminate(u, units.find((w) => w.side !== side && w.alive)); else u.hp = v; },
     freezeBots(on = true, side = 1) { for (const u of units) if (u.side === side) u.role = { ...u.role, speed: on ? 0 : arenaRole(u.card.role).speed, range: on ? 0 : arenaRole(u.card.role).range }; },
     clock(v) { round.clock = v; },
-    speed(k) { timeScale = k; },
+    speed(k) { timeScale = k; }, oldEscort(on = true) { qaOldEscort = on; },
     botSite(k) { bot.site = k; bot.switched = true; },
   } : undefined,
 };
