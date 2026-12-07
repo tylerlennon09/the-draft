@@ -60,3 +60,38 @@ The scenario was driven from Home with real input only (keyboard and mouse on de
 ### Clips
 
 Clips are review files, not committed. Paired clips from the same script (Home → draft → Starting Five → round 1 opening → defend spawn): `before-desktop.webm` / `after-desktop.webm`, `before-phone.webm` / `after-phone.webm`, with matching spawn stills. Scenario recordings: `after-desktop-scenario.webm`, `after-touch-scenario.webm`.
+
+## Final polish (PR #10): what changed and what the runs showed
+
+Build: `claude/bag-breach-final` on top of `codex/bag-breach-final-handoff`. Bot health, damage, speed and defence posts are unchanged.
+
+### Changes
+
+| Area | Change |
+| --- | --- |
+| Escort | Escorts sprint to catch up when they fall more than 3.5 m behind the carrier and hold a shape set by the carrier's heading (two beside, two behind). In a door they take the nearest open spot a body apart, so the squad files through instead of piling onto the bag. While the carrier stands on a site, escorts step in front of it toward the nearest known defender. |
+| Cues | The Next line says *squad catching up · n of m with you* when fewer than two escorts are within 6 m, and *clear Site A first · $X is close* while the carrier is on a site with a defender in sight within 7 m (a hit cancels a plant). |
+| Map | One mirrored pair of waist crates just outside each lane door (6.5, ±15.9). A mid pillar was tried and removed (no gain). |
+| Labels | Bag, Escort, Pass and the roster/tag BAG and YOU flags repaint on the same frame as a switch, pass, take, drop or pickup (76 of 76 checks agree on desktop and phone). |
+| Touch | The stick releases on lost pointer capture, window blur and tab hide. At 360–390 px the order bar stays one row, and the coach prompts and Move confirm sit above the unit tags. |
+| Invite | Home, the lobby, the join screen and the invite Starting Five say friends draft together and the arena is solo practice against Bot 1. |
+| Load failure | If Three.js or WebGL fails, the arena shows *The arena didn't load* with **Back to lineup** and **Reload**; after 20 s a still-loading note appears. |
+
+### Normal-speed runs (real time, no QA time scale)
+
+Scripted from Home with keyboard/mouse (1280×720) or Chromium touch emulation (390×844; not a real phone): draft through the UI, switch to the Runner in prep, take the bag, send two up A Long, wait at the lane gates and on the catching-up cue, then go in with two escorts.
+
+| Run | Result |
+| --- | --- |
+| Batch on API-drafted rooms (7 rooms, A and B, PR head behaviour) | Push planted in 18 of 19; won 8. Solo rush (2 rooms) planted 1 of 8, won 0. |
+| UI-drafted, desktop, carrier plants on arrival (PR head) | Reached Site A with 3–4 teammates in 8.5–9.3 s; 1 of 3 plant attempts, 0 completed. Two defenders were already on the site 2 m away. |
+| UI-drafted, desktop, clear the site first (this build) | 3 of 3 started a plant (one by a teammate), 1 completed. Next run set: 2 of 3 started, 1 completed. |
+| UI-drafted, touch (emulated), clear the site first | Reached Site A with 3 teammates both runs; 1 of 2 started a plant, 0 completed. |
+
+A far-site rotation delay for Bot 1 was tried and removed: 6 of 6 plants with it and 6 of 6 without.
+
+### Remaining
+
+- With the lineup the UI draft produces (Bot 1 holding A with an Anchor and an Entry on the plant spot), a coordinated A push reaches the site together and trades about evenly; the plant completes about one time in three on desktop and was not completed on emulated touch. A human run decides whether that is the right difficulty.
+- Full Escort up A Long or through mid still loses to a strong lineup more often than the split push.
+- No real phone or cellular network was available; touch is Chromium emulation.

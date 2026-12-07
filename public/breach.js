@@ -741,11 +741,21 @@ function allyThink(u) {
 }
 // escort shape around the anchor, turned with its heading: two beside and a little ahead, two behind, a step ahead of where it is now
 const ESCORT_SHAPE = [[-1.8, 1], [1.8, 1], [-1.3, -1.9], [1.3, -1.9]];
+// while the carrier stands on a site, escorts step in front of it toward the threat, where they can see and trade,
+// instead of trailing in the doorway
+const SCREEN_SHAPE = [[-1.6, 1.5], [1.6, 1.5], [-2.6, .2], [2.6, .2]];
 function escortSlot(u, anchor) {
   // only the coins actually escorting share the shape, so with a pair sent ahead the two escorts take the front slots
   const crew = living(0).filter((x) => x !== anchor && x !== me && x.order.kind === 'escort'), n = Math.max(0, crew.indexOf(u)), k = n % 4;
-  const moving = anchor.vel.lengthSq() > .25, fwd = (moving ? anchor.vel : anchor.aim).clone().setY(0).normalize();
-  const right = new THREE.Vector3(-fwd.z, 0, fwd.x), [sx, sf] = ESCORT_SHAPE[k];
+  const moving = anchor.vel.lengthSq() > .25, site = !qaNoScreen && !moving && bag.carrier === anchor && inSite(anchor.pos);
+  let fwd = (moving ? anchor.vel : anchor.aim).clone().setY(0);
+  if (site) {
+    const foe = known(0, 3).filter(({ e }) => e.alive && e.pos.distanceTo(anchor.pos) < 14).sort((a, b) => a.pos.distanceTo(anchor.pos) - b.pos.distanceTo(anchor.pos))[0];
+    const to = (foe ? foe.pos : SITES[nearestSite(anchor.pos)]).clone().sub(anchor.pos).setY(0);
+    if (to.lengthSq() > .25) fwd = to;
+  }
+  fwd.normalize();
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x), [sx, sf] = (site ? SCREEN_SHAPE : ESCORT_SHAPE)[k];
   const ideal = anchor.pos.clone().addScaledVector(right, sx).addScaledVector(fwd, sf + (moving ? .5 : 0));
   // squeezed (a door, a wall): take the nearest open spot the anchor can reach in a straight line, a body apart from
   // the anchor and from the escorts placed before this one, so the squad files through instead of piling onto the bag
@@ -759,7 +769,7 @@ function escortSlot(u, anchor) {
   return anchor.pos.clone().addScaledVector(fwd, -1.2 - k * .9);
 }
 /** Escorts that fall behind sprint to catch up and stop pausing to trade shots; returns the pace multiplier. */
-let qaOldEscort = false; // QA only: the PR #9 escort (ring around the anchor, no catch-up), for side-by-side runs
+let qaOldEscort = false, qaNoScreen = false; // QA only: the PR #9 escort (ring around the anchor, no catch-up), for side-by-side runs
 function catchUp(u, pace) {
   if (qaOldEscort || u.side !== 0 || round.attack !== 0 || u.order.kind !== 'escort') return pace;
   const anchor = escortAnchor(u); if (!anchor || anchor === u || !anchor.alive) return pace;
@@ -866,7 +876,13 @@ function nextHint() {
     if (bag.state === 'planted') return 'Next · guard the bag until it breaches';
     if (bag.state === 'dropped') return me.pos.distanceTo(bag.pos) < 1.6 ? key('Next · press E to pick up the bag', 'Next · tap Pick up bag') : 'Next · get the bag back (gold beam)';
     if (bag.carrier === me) {
-      const s = inSite(me.pos); if (s) return key(`Next · hold E to plant at Site ${s}`, `Next · hold the action button to plant at Site ${s}`);
+      const s = inSite(me.pos);
+      if (s) {
+        // a hit cancels the plant, so say so while a defender is close and in sight
+        const close = enemiesOf(me).filter((e) => e.alive && e.pos.distanceTo(me.pos) < 7 && sees(me.pos, e.pos));
+        if (close.length) return `Next · clear Site ${s} first · ${close.length === 1 ? `$${close[0].card.ticker} is` : `${close.length} defenders are`} close`;
+        return key(`Next · hold E to plant at Site ${s}`, `Next · hold the action button to plant at Site ${s}`);
+      }
       const t = passTarget(), sq = squadWith();
       if (!qaOldEscort && sq.of >= 2 && sq.n < Math.min(2, sq.of)) return `Next · squad catching up · ${sq.n} of ${sq.of} with you`;
       return `Next · carry the bag to A or B${t ? key(` · F passes to $${t.card.ticker}`, ` · Pass bag gives it to $${t.card.ticker}`) : ''}`;
@@ -1343,7 +1359,7 @@ window.__bb = {
     hp(side, i, v) { const u = units.find((w) => w.side === side && w.i === i); if (v <= 0) eliminate(u, units.find((w) => w.side !== side && w.alive)); else u.hp = v; },
     freezeBots(on = true, side = 1) { for (const u of units) if (u.side === side) u.role = { ...u.role, speed: on ? 0 : arenaRole(u.card.role).speed, range: on ? 0 : arenaRole(u.card.role).range }; },
     clock(v) { round.clock = v; },
-    speed(k) { timeScale = k; }, oldEscort(on = true) { qaOldEscort = on; },
+    speed(k) { timeScale = k; }, oldEscort(on = true) { qaOldEscort = on; }, noScreen(on = true) { qaNoScreen = on; },
     botSite(k) { bot.site = k; bot.switched = true; },
   } : undefined,
 };
