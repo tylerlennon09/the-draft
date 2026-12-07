@@ -362,8 +362,8 @@ const feedLog = [];
 function feed(text, cls = '') {
   if (round) { feedLog.push(`${round.n}:${fmt(round.clock)} ${text}`); if (feedLog.length > 300) feedLog.shift(); }
   const li = document.createElement('li'); li.textContent = text; li.className = cls;
-  const f = $('#feed'); f.prepend(li); while (f.children.length > 4) f.lastChild.remove();
-  setTimeout(() => li.remove(), 7000);
+  const f = $('#feed'); f.prepend(li); while (f.children.length > 3) f.lastChild.remove();
+  setTimeout(() => li.remove(), 5000);
 }
 function banner(kicker, title, body, count = '') {
   $('#banner').hidden = !title; $('#banner-kicker').textContent = kicker; $('#banner-title').textContent = title; $('#banner-body').textContent = body; $('#banner-count').textContent = count;
@@ -432,7 +432,7 @@ function startRound(spec) {
   // prompts show once per side: attack (move, fire, objective) and then defend (only the objective is new)
   const seen = (s) => localStorage.getItem(`bb:coach:${s}`) === 'done';
   coach.on = !seen(round.attack === 0 ? 'attack' : 'defend'); coach.obj = false; coach.t = 0; coach.hideAt = 0;
-  if (seen('attack') || seen('defend')) { coach.moved = 99; coach.fired = true; }
+  if (seen('attack') || seen('defend')) { coach.moved = 99; coach.fired = true; coach.candle = true; }
   paintCoach();
 }
 function setControlled(u, announce = true) {
@@ -1010,6 +1010,7 @@ function coachSteps() {
   return [
     ['move', 'Move', touchUI ? 'Drag the left stick' : 'W A S D', coach.moved > 2.5],
     ['fire', 'Fire', touchUI ? 'Hold Fire · it aims for you' : 'Aim with the mouse · click or Space', coach.fired],
+    ['candle', 'Candle', `${touchUI ? 'Tap Candle' : 'Press Q'} · ${me.loadout.name}: ${TIERS[me.loadout.tier].short.toLowerCase()}`, !!coach.candle],
     ['obj', 'Objective', atk ? 'Take the bag to Site A or B · follow the painted arrows' : 'Hold Sites A and B · stop the plant', coach.obj],
   ];
 }
@@ -1018,7 +1019,9 @@ function paintCoach() {
   if (coach.on && round.phase !== 'prep') {
     const steps = coachSteps();
     if (steps.every((s) => s[3])) { coach.hideAt ||= now + 1.6; if (now > coach.hideAt) { coach.on = false; localStorage.setItem(`bb:coach:${round.attack === 0 ? 'attack' : 'defend'}`, 'done'); } }
-    const html = steps.map(([k, t, d, done]) => `<li data-step="${k}"${done ? ' class="done"' : ''}><b>${t}</b><span>${esc(d)}</span></li>`).join('') + `<li class="more"><span>${touchUI ? 'All controls: ?' : 'All controls: ? or H'}</span></li>`;
+    // one hint at a time: the first step not yet done (the last one stays a moment after it ticks)
+    const cur = steps.find((x) => !x[3]) ?? steps.at(-1), n = steps.indexOf(cur) + 1;
+    const html = `<li data-step="${cur[0]}"${cur[3] ? ' class="done"' : ''}><b>${cur[1]} <small>${n}/${steps.length}</small></b><span>${esc(cur[2])}</span></li>`;
     if (el.innerHTML !== html) el.innerHTML = html;
   }
   const show = coach.on && round.phase !== 'prep' && round.phase !== 'over';
@@ -1120,6 +1123,7 @@ function step(dt) {
     if (input.keys.has('s') || input.keys.has('arrowdown')) dir.z += 1;
     if (input.keys.has('a') || input.keys.has('arrowleft')) dir.x -= 1;
     if (input.keys.has('d') || input.keys.has('arrowright')) dir.x += 1;
+    if (camMode === 'first' && mode === 'follow' && dir.lengthSq()) { const f = fpForward(), r = new THREE.Vector3(-f.z, 0, f.x); dir.copy(f.multiplyScalar(-dir.z).add(r.multiplyScalar(dir.x))); }
     if (dir.lengthSq()) dir.normalize(); dir.x += input.stick.x; dir.z += input.stick.y; if (dir.length() > 1) dir.normalize();
     const ia = interactState(me);
     if (input.act && ia.can && ia.kind === 'pickup') { pickBag(me); input.act = false; }
@@ -1128,15 +1132,17 @@ function step(dt) {
     steer(me, dir, dt);
     if (dir.lengthSq() > .04) coach.moved += me.vel.length() * dt;
     // aim: mouse point on desktop, movement direction or nearest enemy on touch
-    if (input.aimValid && !touchUI) { const a = input.aim.clone().sub(me.pos).setY(0); if (a.lengthSq() > .01) me.aim.copy(a.normalize()); }
+    if (camMode === 'first' && mode === 'follow') { me.aim.copy(fpForward()); input.aim.copy(me.pos).addScaledVector(me.aim, 9); input.aimValid = true; }
+    else if (input.aimValid && !touchUI) { const a = input.aim.clone().sub(me.pos).setY(0); if (a.lengthSq() > .01) me.aim.copy(a.normalize()); }
     else if (dir.lengthSq() > .02) me.aim.copy(dir.clone().normalize());
     // a quick tap still fires once, even when it lands between two simulation steps
     if (input.candle) { input.candle = false; castCandle(me, candlePoint()); }
     if ((input.fire || input.mouseFire || input.tapFire) && me.cd <= 0 && !me.acting && me.candle.phase === 'ready') {
       input.tapFire = false;
-      const t = assistTarget(me, touchUI ? null : me.aim, touchUI ? Math.PI : input.aimValid ? .42 : 1.1);
+      const fp = camMode === 'first' && mode === 'follow';
+      const t = assistTarget(me, touchUI ? null : me.aim, touchUI ? Math.PI : fp ? .2 : input.aimValid ? .42 : 1.1);
       shoot(me, t, t ? t.pos.clone().sub(me.pos).normalize() : me.aim.clone());
-      if (t) me.aim.copy(t.pos.clone().sub(me.pos).setY(0).normalize());
+      if (t && !fp) me.aim.copy(t.pos.clone().sub(me.pos).setY(0).normalize());
     }
   }
   // everyone else
@@ -1210,8 +1216,9 @@ function footprint(offset, aspect, nx, ny) {
 function followView(focus, aim, aspect) {
   const portrait = aspect < .9, k = portrait ? 1.55 : aspect < 1.3 ? 1.2 : 1;
   // phones in portrait look more steeply down: the long axis of the screen then covers the map instead of the sky past the rim
-  const offset = portrait ? new THREE.Vector3(0, 25, 12) : new THREE.Vector3(0, 15 * k, 12.5 * k);
-  const tgt = focus.clone().addScaledVector(aim, portrait ? 1.2 : 2.2).add(new THREE.Vector3(0, 0, portrait ? -1.2 : -.6));
+  const close = camMode === 'close';
+  const offset = portrait ? (close ? new THREE.Vector3(0, 19, 11.5) : new THREE.Vector3(0, 25, 12)) : close ? new THREE.Vector3(0, 9.2 * k, 9.6 * k) : new THREE.Vector3(0, 15 * k, 12.5 * k);
+  const tgt = focus.clone().addScaledVector(aim, portrait ? 1.2 : close ? 3 : 2.2).add(new THREE.Vector3(0, 0, portrait ? -1.2 : -.6));
   const edge = footprint(offset, aspect, 1, 1), safe = footprint(offset, aspect, .55, .36);
   const fit = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
   // keep the frame on the map (a little margin past the rim is fine), then keep the controlled coin well inside the frame
@@ -1221,8 +1228,28 @@ function followView(focus, aim, aspect) {
   tgt.z = Math.max(focus.z - safe.B, Math.min(focus.z - safe.T, tgt.z));
   return { pos: tgt.clone().add(offset), tgt };
 }
+/** Camera styles. close: lower and nearer third person (default). high: the PR #10 follow view. first: desktop-only first-person preview. */
+const CAMS = touchUI ? ['close', 'high'] : ['close', 'high', 'first'];
+const CAM_LABEL = { close: 'Close', high: 'High', first: '1st person' };
+let camMode = CAMS.includes(new URLSearchParams(location.search).get('cam')) ? new URLSearchParams(location.search).get('cam') : CAMS.includes(localStorage.getItem('bb:cam')) ? localStorage.getItem('bb:cam') : 'close';
+let fpYaw = Math.PI / 2;
+const fpForward = () => new THREE.Vector3(Math.sin(fpYaw), 0, -Math.cos(fpYaw));
+function setCam(m) {
+  if (!CAMS.includes(m)) return; camMode = m; localStorage.setItem('bb:cam', m); camInit = false;
+  if (m === 'first' && me) fpYaw = Math.atan2(me.aim.x, -me.aim.z);
+  if (m !== 'first' && document.pointerLockElement) document.exitPointerLock?.();
+  document.body.classList.toggle('fp', m === 'first');
+  const b = $('#cam-toggle'); if (b) { b.textContent = `Cam: ${CAM_LABEL[m]}`; b.title = m === 'first' ? 'First-person preview · click the arena to look with the mouse · Esc frees the mouse' : 'Camera (K)'; }
+}
 function placeCamera(dt) {
   const aspect = camera.aspect;
+  const fov = camMode === 'first' && mode !== 'overhead' && me?.alive ? 74 : 48;
+  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  if (me) me.g.visible = !(camMode === 'first' && mode !== 'overhead' && me.alive);
+  if (camMode === 'first' && mode !== 'overhead' && me?.alive) {
+    const f = fpForward(); camPos.copy(me.pos).setY(1.55).addScaledVector(f, -.15); camTarget.copy(camPos).add(f).add(new THREE.Vector3(0, -.16, 0));
+    camera.position.copy(camPos); camera.lookAt(camTarget); return;
+  }
   if (mode === 'overhead') {
     const d = Math.max(27 / Math.tan(Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * aspect)), 19 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
     camTarget.set(0, 0, 0); camPos.set(0, d * .97, d * .25);
@@ -1253,11 +1280,20 @@ function fadeWalls() {
   }
 }
 const labelOf = (u, v, w, h) => { u.tag.style.left = `${(v.x * .5 + .5) * w}px`; u.tag.style.top = `${(-v.y * .5 + .5) * h}px`; };
+/** The enemy your coin is up against right now: last one you hit if still in sight, else the nearest one in sight and in range. */
+function currentThreat() {
+  if (!me?.alive) return null;
+  if (me.focus?.alive && now - me.focus.seenAt < .5 && me.focus.pos.distanceTo(me.pos) < me.role.range + 4) return me.focus;
+  return enemiesOf(me).filter((e) => now - e.seenAt < .35 && e.pos.distanceTo(me.pos) < me.role.range + 4).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0] ?? null;
+}
+let threat = null;
 function drawUnits(dt) {
+  threat = currentThreat();
   const w = canvas.clientWidth, h = canvas.clientHeight, camYaw = Math.atan2(camera.position.x - camTarget.x, camera.position.z - camTarget.z);
   for (const u of units) {
     const visible = u.side === 0 || !u.alive || now - u.seenAt < .35 || mode === 'debug';
-    u.g.visible = visible;
+    const fpv = camMode === 'first' && mode === 'follow' && me?.alive;
+    u.g.visible = visible && !(fpv && (u === me || (u.side === 0 && u.pos.distanceTo(me.pos) < 2.2)));
     u.facing.rotation.y = Math.atan2(u.aim.x, u.aim.z);
     if (u.alive) { u.coinGroup.rotation.set(-.5, camYaw, 0); u.coinGroup.position.y = 1.72 + (reduced ? 0 : Math.sin(now * 7 + u.i) * (u.vel.length() > .5 ? .05 : .015)); }
     u.bodyMat.emissive?.setHex(u.flash > 0 ? 0x666666 : 0x000000);
@@ -1266,7 +1302,8 @@ function drawUnits(dt) {
     u.bag.visible = bag.carrier === u;
     u.halo.visible = bag.carrier === u && u.alive && visible; if (u.halo.visible) u.halo.rotation.z = now * 1.2;
     const v = u.pos.clone().setY(u.alive ? 2.55 : .9).project(camera);
-    const onScreen = visible && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+    const tagged = u.alive && (u === me || bag.carrier === u || u === threat || u.acting || (u.side === 1 && markedBy(u, 0)));
+    const onScreen = tagged && visible && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && !(u === me && camMode === 'first' && mode === 'follow');
     u.tag.style.display = onScreen ? '' : 'none';
     if (onScreen) {
       labelOf(u, v, w, h);
@@ -1276,6 +1313,12 @@ function drawUnits(dt) {
       const a = u.tag.querySelector('.act'); if (a.textContent !== act) a.textContent = act;
       u.tag.classList.toggle('marked', u.side === 1 && markedBy(u, 0));
     }
+  }
+  // labels never stack: a tag that lands on another one moves up above it
+  const shown = units.filter((u) => u.tag.style.display !== 'none').map((u) => ({ u, x: parseFloat(u.tag.style.left), y: parseFloat(u.tag.style.top) })).sort((a, b) => b.y - a.y);
+  for (let i = 0; i < shown.length; i++) for (let j = 0; j < i; j++) {
+    const a = shown[i], b = shown[j];
+    if (Math.abs(a.x - b.x) < 70 && Math.abs(a.y - b.y) < 30) { a.y = b.y - 30; a.u.tag.style.top = `${a.y}px`; }
   }
 }
 // bag on the ground / planted
@@ -1347,8 +1390,9 @@ function paintHud() {
   $('#progress').hidden = !(p > 0); $('#progress').classList.toggle('bad', round.phase === 'planted' && round.attack === 0);
   $('#progress-bar').style.width = `${p * 100}%`; $('#progress-text').textContent = round.phase === 'planted' ? `Defusing ${Math.floor(p * 100)}%` : `Planting ${Math.floor(p * 100)}%`;
   const nx = nextHint(); if ($('#next-line').textContent !== nx) $('#next-line').textContent = nx;
+  line.hidden = !!nx && bag.state !== 'planted';
   paintCoach();
-  if (me) { const st = candleStatus(me.candle, me.loadout, me.loadout.name), cb = $('#candle'), html = `<i class="tier-dot ${me.loadout.tier}"></i>${esc(st.text)}${touchUI ? '' : ' <kbd>Q</kbd>'}`; if (cb.innerHTML !== html) cb.innerHTML = html; cb.classList.toggle('ready', st.ready); cb.disabled = !st.ready || !me.alive; cb.title = TIERS[me.loadout.tier].preview + ' ' + TIERS[me.loadout.tier].tradeoff; }
+  if (me) { const st = candleStatus(me.candle, me.loadout, me.loadout.name), cb = $('#candle'), [nm, ...rest] = st.text.split(' · '), html = `<i class="tier-dot ${me.loadout.tier}"></i><span><b>${esc(nm)}</b>${rest.length ? `<small> · ${esc(rest.join(' · '))}</small>` : ''}</span>${touchUI ? '' : ' <kbd>Q</kbd>'}`; if (cb.innerHTML !== html) cb.innerHTML = html; cb.classList.toggle('ready', st.ready); cb.disabled = !st.ready || !me.alive; cb.title = TIERS[me.loadout.tier].preview + ' ' + TIERS[me.loadout.tier].tradeoff; }
   const ia = interactState(me); const act = $('#act'); act.textContent = ia.label; act.disabled = !ia.can; act.classList.toggle('ready', ia.can);
   paintUI();
 }
@@ -1392,11 +1436,16 @@ function orderOthers(kind, point, all = false) {
   feed(kind === 'move' ? (list.length === others.length && others.length > 2 ? 'All four · moving to the marks' : `${list.map((x) => T(x[0])).join(' and ')} · moving to the marks`) : kind === 'hold' ? 'Squad · holding position' : `Squad · escorting ${bag.carrier?.side === 0 && bag.carrier !== me ? `$${bag.carrier.card.ticker} (the bag)` : 'you'}`, 'mine');
   moveArmed = false; allyAt = 0; paintUI();
 }
-canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { const p = groundPoint(e.clientX, e.clientY); if (p) { input.aim.copy(p); input.aimValid = true; } } });
+canvas.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse') return;
+  if (camMode === 'first' && mode === 'follow') { if (document.pointerLockElement === canvas || e.buttons) fpYaw += e.movementX * .0034; return; }
+  const p = groundPoint(e.clientX, e.clientY); if (p) { input.aim.copy(p); input.aimValid = true; }
+});
 canvas.addEventListener('pointerdown', (e) => {
   canvas.focus();
   const p = groundPoint(e.clientX, e.clientY);
   if (moveArmed && p) { if (touchUI) setPreview(p); else orderOthers('move', p, e.shiftKey); return; }
+  if (camMode === 'first' && mode === 'follow' && e.pointerType === 'mouse') { if (document.pointerLockElement !== canvas) canvas.requestPointerLock?.()?.catch?.(() => {}); if (e.button === 0) { input.mouseFire = true; input.tapFire = true; } if (e.button === 2) orderOthers('move', input.aim.clone(), e.shiftKey); return; }
   if (e.pointerType === 'mouse' && e.button === 0) { input.mouseFire = true; input.tapFire = true; if (p) { input.aim.copy(p); input.aimValid = true; } }
   if (e.pointerType === 'mouse' && e.button === 2 && p) orderOthers('move', p, e.shiftKey);
 });
@@ -1429,6 +1478,8 @@ addEventListener('keydown', (e) => {
   if (k === 'q' && !e.repeat) input.candle = true;
   if (k === 'g' && !e.repeat && bag.carrier === me) dropBag(me, `${T(me)} dropped it`);
   if (k === 'v' && !e.repeat) toggleView();
+  if (k === 'k' && !e.repeat) setCam(CAMS[(CAMS.indexOf(camMode) + 1) % CAMS.length]);
+  if (k === 'o' && !e.repeat) setOrdersOpen(!document.body.classList.contains('orders-open'));
   if (k === 'm' && !e.repeat) setMute(!muted);
   if (k === 'h' && !e.repeat) openDialog($('#help'));
   if (k === 'escape') askLeave();
@@ -1442,8 +1493,13 @@ document.querySelectorAll('[data-order]').forEach((b) => b.addEventListener('cli
   orderOthers(kind);
 }));
 $('#drop').onclick = () => { if (bag.carrier === me) dropBag(me, `${T(me)} dropped it`); };
+function setOrdersOpen(on) { document.body.classList.toggle('orders-open', on); $('#orders-toggle').setAttribute('aria-expanded', String(on)); localStorage.setItem('bb:orders', on ? '1' : '0'); }
+$('#orders-toggle').onclick = () => setOrdersOpen(!document.body.classList.contains('orders-open'));
+setOrdersOpen(localStorage.getItem('bb:orders') === '1');
 function toggleView() { mode = mode === 'follow' ? 'overhead' : 'follow'; $('#view-toggle').setAttribute('aria-pressed', String(mode === 'overhead')); $('#view-toggle').textContent = mode === 'overhead' ? 'Follow' : 'Map'; }
 $('#view-toggle').onclick = toggleView;
+$('#cam-toggle').onclick = () => setCam(CAMS[(CAMS.indexOf(camMode) + 1) % CAMS.length]);
+setCam(camMode);
 $('#mute').onclick = () => setMute(!muted);
 $('#help-open').onclick = () => openDialog($('#help'));
 // touch: thumbstick + fire + action
@@ -1521,7 +1577,8 @@ window.__bb = {
   get summary() { return $('#result-play').textContent; },
   get fps() { const v = fpsN / Math.max(.001, fpsAcc); fpsAcc = 0; fpsN = 0; return Math.round(v); },
   get shots() { return shotStats; },
-  get offMap() { return offMapShare(); },
+  get offMap() { return offMapShare(); }, get cam() { return camMode; },
+  get tags() { return units.filter((u) => u.tag.style.display !== 'none').map((u) => u.card.ticker); },
   feedLog,
   get hud() { return { next: $('#next-line').textContent, bag: $('#bag-line').textContent, escort: $('#escort-who').textContent, pass: $('#pass').hidden ? '' : $('#pass').textContent.trim(), coach: !$('#coach').hidden, help: $('#help').open, carrier: bag?.carrier?.card.ticker ?? null, me: me?.card.ticker }; },
   get orders() { return units.filter((u) => u.side === 0).map((u) => ({ i: u.i, t: u.card.ticker, order: u.order.kind, anchor: u.order.kind === 'escort' && u !== me ? escortAnchor(u)?.card.ticker : null })); },
@@ -1533,6 +1590,7 @@ window.__bb = {
     clock(v) { round.clock = v; },
     speed(k) { timeScale = k; }, oldEscort(on = true) { qaOldEscort = on; }, noScreen(on = true) { qaNoScreen = on; },
     botSite(k) { bot.site = k; bot.switched = true; },
+    cam(m) { setCam(m); return camMode; }, yaw(a) { fpYaw = a; },
     candle(side, i, x, z) { const u = units.find((v) => v.side === side && v.i === i); return castCandle(u, new THREE.Vector3(x, 0, z)); },
   } : undefined,
 };

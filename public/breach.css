@@ -189,3 +189,37 @@ kbd { font: 700 10px/1 var(--body); padding: 2px 4px; border-radius: 4px; border
 .tier-dot.wick { width: 4px; height: 11px; }
 .tier-dot.sweep { width: 11px; height: 11px; box-shadow: 0 0 0 2px #d11f3a55; }
 .bb-tag.marked b { border-color: var(--candle); box-shadow: 0 0 0 2px #d11f3a88; }
+
+/* V2 HUD: one objective line, orders behind a toggle, one coach hint, small minimap */
+.bb-round small { display: none; }
+.bb-orders .order { display: none; }
+body.orders-open .bb-orders .order { display: inline-flex; }
+#orders-toggle[aria-expanded=true] { border-color: var(--p0); color: var(--p0); }
+.bb-mini { width: 184px; height: 130px; opacity: .92; }
+.bb-coach li { min-width: 200px; max-width: 320px; }
+.bb-coach li b small { font-weight: 700; color: var(--muted); letter-spacing: 0; text-transform: none; margin-left: 4px; }
+#bag-line[hidden] { display: none; }
+.bb-next { font-size: 14px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); }
+.bb-crosshair { display: none; position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; }
+.bb-crosshair::before, .bb-crosshair::after { content: ""; position: absolute; background: #f4efe4cc; box-shadow: 0 0 2px #000; }
+.bb-crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; } .bb-crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
+body.fp .bb-crosshair { display: block; }
+body.fp #c { cursor: none; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .bb-mini { width: 112px; height: 80px; }
+  .bb-next { font-size: 12px; padding: 4px 10px; border-radius: 10px; }
+  body.touch .bb-dock .bb-candle { position: fixed; right: calc(max(14px, env(safe-area-inset-right)) + 112px); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 100px); width: 70px; height: 40px; padding: 0 6px; border-radius: 12px; justify-content: center; font-size: 11px; white-space: normal; line-height: 1.05; z-index: 3; }
+  .bb-orders .order { flex: 0 1 auto; }
+  #cam-toggle { display: none; }
+}
+body.touch .bb-dock .bb-candle { position: fixed; right: calc(max(14px, env(safe-area-inset-right)) + 104px); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 104px); min-height: 40px; z-index: 3; }
+
+.bb-orders { max-width: 520px; align-items: center; }
+.bb-candle small { font-weight: 600; color: var(--muted); }
+.bb-candle.ready small { color: #ffd9de; }
+body.touch .bb-dock .bb-candle { flex-direction: column; gap: 2px; }
+body.touch .bb-dock .bb-candle span { display: flex; flex-direction: column; align-items: center; }
+body.touch .bb-dock .bb-candle small { font-size: 10px; }
+body.touch .bb-dock .bb-candle small::first-letter { visibility: hidden; }
+.bb-dock .bb-orders { max-width: 390px; }
+@media (max-width: 1180px) and (min-width: 761px) { .bb-dock .bb-orders { max-width: 330px; } }
