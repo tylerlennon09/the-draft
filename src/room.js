@@ -17,7 +17,8 @@ export const PREVIEW = Object.freeze({
   roomTtlMs: 12 * 3600_000,
 });
 
-const SOLO_PREVIEW = Object.freeze({ ...PREVIEW, clockMs: 15_000, revealMs: 350, introMs: 600 });
+// Solo Bag Breach drafts: 25 s per pick, about a second of reveal, a short opening beat (tune here).
+const SOLO_PREVIEW = Object.freeze({ ...PREVIEW, clockMs: 25_000, revealMs: 1_000, introMs: 1_500 });
 const draftRules = (room) => room.solo ? SOLO_PREVIEW : PREVIEW;
 
 export class GameError extends Error {
