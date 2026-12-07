@@ -399,12 +399,13 @@ function assistTarget(u, aimDir, cone) {
   }
   return best;
 }
+const shotStats = [{ shots: 0, aimed: 0, hits: 0, dmg: 0 }, { shots: 0, aimed: 0, hits: 0, dmg: 0 }];
 function shoot(u, target, aimDir) {
-  u.cd = u.role.fireEvery;
+  u.cd = u.role.fireEvery; shotStats[u.side].shots++; if (target) shotStats[u.side].aimed++;
   if (!target) { tracer(u.pos, u.pos.clone().addScaledVector(aimDir, u.role.range), u.side); if (u === me) sfx('fire'); return; }
   const d = u.pos.distanceTo(target.pos), pace = Math.min(1, u.vel.length() / u.role.speed);
   let acc = .9 - (d / u.role.range) * .3 - u.role.spread - pace * ((u.role.movingSpread ?? u.role.spread * 1.5) - u.role.spread + .12);
-  if (inCover(target.pos, u.pos)) acc -= .3;
+  if (inCover(target.pos, u.pos)) acc -= .22;
   const hit = Math.random() < Math.max(.12, acc);
   const end = hit ? target.pos.clone() : target.pos.clone().add(new THREE.Vector3((Math.random() - .5) * 1.6, 0, (Math.random() - .5) * 1.6));
   tracer(u.pos, end, u.side); if (u === me) sfx('fire');
@@ -413,7 +414,7 @@ function shoot(u, target, aimDir) {
   if (u.role.opener && u.focus !== target) dmg *= u.role.opener;
   if (u.role.closeBonus && d < 5) dmg *= u.role.closeBonus;
   if (target.role.holdArmor && target.vel.length() < .3) dmg *= target.role.holdArmor;
-  u.focus = target;
+  u.focus = target; shotStats[u.side].hits++; shotStats[u.side].dmg += dmg;
   damage(target, dmg, u);
 }
 function damage(t, dmg, by) {
@@ -932,6 +933,7 @@ window.__bb = {
   get me() { return me && { ticker: me.card.ticker, role: me.role.key, hp: me.hp, pos: me.pos.clone(), alive: me.alive }; },
   get units() { return units.map((u) => ({ side: u.side, i: u.i, ticker: u.card.ticker, role: u.role.key, hp: Math.round(u.hp), alive: u.alive, x: +u.pos.x.toFixed(2), z: +u.pos.z.toFixed(2), order: u.order.kind, acting: u.acting })); },
   get fps() { const v = fpsN / Math.max(.001, fpsAcc); fpsAcc = 0; fpsN = 0; return Math.round(v); },
+  get shots() { return shotStats; },
   sites: SITES, sees: (a, b) => sees(new THREE.Vector3(a[0], 0, a[1]), new THREE.Vector3(b[0], 0, b[1])),
   qa: new URLSearchParams(location.search).has('qa') ? {
     teleport(side, i, x, z) { const u = units.find((v) => v.side === side && v.i === i); u.pos.set(x, 0, z); collide(u.pos); u.path = []; },
