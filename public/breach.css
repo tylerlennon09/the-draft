@@ -67,7 +67,6 @@ body.bb #bg { display: none; }
 .bb-orders { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 300px; }
 .bb-orders [aria-pressed=true] { border-color: var(--p0); background: #233128; }
 
-.chip-btn { min-height: 38px; padding: 6px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: 700 13px/1.1 var(--body); display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .chip-btn:hover { border-color: var(--p0); }
 .chip-btn:focus-visible, .bb-unit:focus-visible, .bb-act:focus-visible, .bb-fire:focus-visible { outline: 2px solid var(--p0); outline-offset: 2px; }
 .chip-btn.icon { min-width: 38px; justify-content: center; }
@@ -94,7 +93,6 @@ kbd { font: 700 10px/1 var(--body); padding: 2px 4px; border-radius: 4px; border
 .bb-dialog h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 6px; }
 .bb-dialog ul { margin: 0 0 10px; padding-left: 18px; } .bb-dialog li { margin: 4px 0; }
 .help-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.close-x { position: absolute; right: 10px; top: 10px; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 20px; line-height: 1; }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; }
 .dialog-actions .btn { min-height: 44px; }
 .bb-result .result-why { font-weight: 800; font-size: 16px; }

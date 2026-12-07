@@ -124,3 +124,25 @@ test('private rooms keep the existing 40 s clock', () => {
   assert.equal(room.deadline - room.startsAt, PREVIEW.clockMs);
   assert.equal(PREVIEW.clockMs, 40_000);
 });
+
+test('solo draft: the clock-expiry pick is the best-ranked coin left (the coin the board warns about)', () => {
+  const { room, token } = createSoloRoom({ name: 'Socio', now: 0 });
+  const taken = () => new Set(room.picks.map((p) => p.cardId));
+  const best = room.pool.cards.filter((c) => !taken().has(c.id)).sort((a, b) => a.rank - b.rank)[0];
+  assert.equal(tick(room, room.deadline), true);
+  assert.equal(room.picks[0].cardId, best.id); assert.equal(room.picks[0].auto, true);
+  assert.equal(view(room, token, room.deadline).picks.length, 1);
+});
+
+test('Bot 1 drafts a mixed squad: no arena role three times, and at least three different roles', () => {
+  for (let seed = 1; seed <= 25; seed++) {
+    let x = seed; const rng = () => ((x = (x * 16807) % 2147483647) / 2147483647);
+    const { room } = createSoloRoom({ name: 'Socio', now: 0 });
+    let t = room.startsAt;
+    while (room.status === 'drafting') { t += 30_000; if (!botAct(room, t, rng)) tick(room, t); }
+    const roles = room.picks.filter((p) => p.side === 1).map((p) => arenaRole(room.pool.cards.find((c) => c.id === p.cardId).role).key);
+    const counts = Object.values(roles.reduce((m, r) => ({ ...m, [r]: (m[r] ?? 0) + 1 }), {}));
+    assert.ok(Math.max(...counts) <= 2, `seed ${seed}: ${roles}`);
+    assert.ok(counts.length >= 3, `seed ${seed}: ${roles}`);
+  }
+});

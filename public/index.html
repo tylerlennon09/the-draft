@@ -3,31 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0420">
-<title>The Draft</title>
+<meta name="theme-color" content="#181b19">
+<title>Draft Night</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<div id="bg" aria-hidden="true"><i></i><i></i><i></i></div>
 
 <!-- Home -->
 <div id="v-home" class="view" hidden>
   <header class="home-nav home-wrap">
-    <a class="home-brand" href="#home"><span aria-hidden="true"></span>The Draft</a>
+    <a class="home-brand" href="#home"><span aria-hidden="true"></span>Draft Night</a>
     <nav aria-label="Main navigation">
-      <a href="#home">Home</a><a href="#coins">Coins</a><a href="#how-to-play">How to Play</a>
+      <a href="#home">Home</a><a href="#coins">Coins</a><a href="#how-to-play">How to play</a>
     </nav>
   </header>
   <main class="home-wrap">
     <section class="home-hero" id="home" aria-labelledby="home-title">
       <div class="home-intro">
-        <h1 id="home-title">The Draft</h1>
-        <p class="home-lede">Draft five Pump.fun coins. Send your starting five into a solo 3D round.</p>
+        <p class="kicker">Bag Breach</p>
+        <h1 id="home-title">Draft Night</h1>
+        <p class="home-lede">Draft five coins. Plant the bag or stop the breach.</p>
         <form id="f-create" class="home-play">
           <div class="home-actions">
-            <button class="btn primary" type="submit" value="solo" id="play-bot">Play vs Bot <span aria-hidden="true">↗</span></button>
-            <button class="btn" type="submit" value="room" id="create-room">Play a Friend</button>
+            <button class="btn primary" type="submit" value="solo" id="play-bot">Play Bag Breach</button>
+            <button class="btn" type="submit" value="room" id="create-room">Draft with a friend</button>
           </div>
           <label class="home-name">Your name <input name="name" maxlength="18" placeholder="Optional" autocomplete="nickname"></label>
         </form>
@@ -45,103 +45,104 @@
     <section class="home-section" id="how-to-play" aria-labelledby="rules-title">
       <div class="home-section-head"><h2 id="rules-title">How to play</h2></div>
       <ol class="home-rules">
-        <li><b>Draft your five</b><p>Play Bot 1 or send a private invite. Take turns picking from one shared board before the clock runs out.</p></li>
-        <li><b>Reveal the starting fives</b><p>See both lineups after the final pick. Private drafts finish at the reveal.</p></li>
-        <li><b>Run the Relay</b><p>In solo play, take your drafted five into the 3D round. Carry the Relay to a terminal and upload before time runs out.</p></li>
+        <li><b>Draft your five</b><p>Snake order against Bot 1, 25 seconds a pick. Every coin plays one of five roles: Runner, Entry, Brawler, Anchor or Marksman. Mix them.</p></li>
+        <li><b>Check the Starting Five</b><p>Both lineups lock after pick ten. See what each role does before you go in.</p></li>
+        <li><b>Play Bag Breach</b><p>Attack first: carry the bag to Site A or B and plant it. Then swap sides and stop the breach. A split score plays one short deciding round.</p></li>
       </ol>
     </section>
   </main>
 </div>
 
 <!-- Join -->
-<section id="v-join" class="view" hidden>
-  <div class="home-card">
+<section id="v-join" class="view center" hidden>
+  <div class="card">
+    <a class="chip-btn back" href="/">← Home</a>
     <p class="kicker">You're invited</p>
-    <h1 class="wordmark">DRAFT<span>NIGHT</span></h1>
+    <h1 class="title">Draft Night</h1>
     <p class="lede" id="join-lede"></p>
     <form id="f-join" class="stack">
-      <label>Your name <input name="name" maxlength="18" placeholder="Challenger" autocomplete="nickname"></label>
+      <label>Your name <input name="name" maxlength="18" placeholder="Cupsey" autocomplete="nickname"></label>
       <button class="btn primary" type="submit">Take your seat</button>
     </form>
   </div>
 </section>
 
-<!-- Message (full room, errors) -->
-<section id="v-msg" class="view" hidden>
-  <div class="home-card">
+<!-- Message (missing room, full room, errors) -->
+<section id="v-msg" class="view center" hidden>
+  <div class="card">
+    <a class="chip-btn back" href="/">← Home</a>
     <p class="kicker" id="msg-kicker">Heads up</p>
     <h2 id="msg-title"></h2>
     <p class="lede" id="msg-body"></p>
-    <a class="btn" href="/">Start your own Draft Night</a>
+    <div class="row-actions"><a class="btn" href="/">Home</a><button class="btn primary" type="button" data-solo>Start a solo draft</button></div>
   </div>
 </section>
 
-<!-- Draft Night -->
-<section id="v-draft" class="view" hidden>
-  <div class="game-nav"><a href="/">← Home</a></div>
-  <header class="hud" id="hud">
-    <div class="hud-player p0" data-side="0"><span class="dot"></span><div><b class="nm"></b><small class="sub"></small></div></div>
-    <div class="hud-center">
-      <div class="clock" id="clock"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" class="track"/><circle cx="20" cy="20" r="17" class="ring" id="clock-ring"/></svg><span id="clock-num">40</span></div>
-      <div class="hud-status"><b id="hud-title">Draft Night</b><small id="hud-sub"></small></div>
-    </div>
-    <div class="hud-player p1" data-side="1"><div><b class="nm"></b><small class="sub"></small></div><span class="dot"></span></div>
+<!-- Draft: the front office -->
+<section id="v-draft" class="view fo" hidden>
+  <header class="fo-top">
+    <button class="chip-btn" id="fo-back" type="button">← Home</button>
+    <div class="fo-head"><b id="fo-title">Bag Breach draft</b><small id="fo-sub"></small></div>
+    <div class="fo-clock" id="clock" role="timer" aria-live="off"><b id="clock-num">–</b><small id="clock-label">per pick</small><i><span id="clock-bar"></span></i></div>
   </header>
+  <ol class="fo-order" id="order" aria-label="Snake order"></ol>
+  <p class="fo-note" id="fo-note" role="status" aria-live="polite"></p>
 
-  <div class="draft-grid">
-    <div class="left-col">
-      <div class="stage" id="stage">
-        <div class="camera cam-wide" id="camera">
-          <div class="backdrop">
-            <div class="truss"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-            <div class="led" id="led"><span class="led-k" id="led-k">LIVE</span><span class="led-t" id="led-t">DRAFT NIGHT</span><span class="led-s" id="led-s">Waiting for the room</span></div>
-            <div class="screens"><div class="scr s0" id="scr0"></div><div class="scr s1" id="scr1"></div></div>
-          </div>
-          <div class="beams"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="floor"></div>
-          <div class="podium"><div class="podium-coin" id="podium-coin"></div><div class="podium-base">ON THE CLOCK</div></div>
-          <div class="crowd"></div>
-        </div>
-        <div class="reveal" id="reveal" aria-live="polite"></div>
-        <div class="flash" id="flash"></div>
-        <div class="lobby-panel" id="lobby" hidden>
-          <p class="kicker">Room open</p>
-          <h3>Send this invite to your opponent</h3>
-          <div class="invite-row"><input id="invite-url" readonly><button class="btn primary" id="copy-invite" type="button">Copy</button></div>
-          <p class="muted">One seat left. Draft goes live the moment they join.</p>
-        </div>
+  <section class="lobby card" id="lobby" hidden aria-labelledby="lobby-title">
+    <p class="kicker">Room open</p>
+    <h2 id="lobby-title">Send this invite</h2>
+    <div class="invite-row"><input id="invite-url" readonly aria-label="Invite link"><button class="btn primary" id="copy-invite" type="button">Copy</button></div>
+    <p class="muted">One seat left. The draft starts when they join. Private rooms keep a 40-second clock.</p>
+  </section>
+
+  <div class="fo-grid" id="fo-grid">
+    <section class="fo-board" aria-label="Draft board">
+      <div class="fo-tools">
+        <input type="search" id="q" placeholder="Search ticker or name" aria-label="Search coins" autocomplete="off">
+        <div class="fo-filter" id="filter" role="group" aria-label="Filter by role"></div>
       </div>
-      <div class="rails" id="rails"></div>
-    </div>
-    <div class="board-col">
-      <div class="board-head"><h3>The Board</h3><small id="pool-meta"></small></div>
-      <div class="board" id="board"></div>
-    </div>
+      <div class="fo-cards" id="board"></div>
+      <p class="fo-meta" id="pool-meta"></p>
+    </section>
+    <aside class="fo-side" aria-label="Lineups">
+      <section class="fo-detail" id="detail" aria-label="Selected coin"></section>
+      <section class="fo-lineup" id="lineup0"></section>
+      <section class="fo-lineup" id="lineup1"></section>
+    </aside>
   </div>
-  <div class="your-turn" id="your-turn" hidden>Your pick — choose a coin</div>
+  <div class="fo-strip" id="strip" aria-label="Your pick and your five"></div>
 
-  <div class="sheet" id="sheet" hidden>
-    <div class="sheet-card" role="dialog" aria-modal="true" aria-label="Coin details">
-      <div id="sheet-body"></div>
-      <div class="sheet-actions"><button class="btn" id="sheet-close" type="button">Back</button><button class="btn primary" id="sheet-pick" type="button">Draft</button></div>
-    </div>
-  </div>
+  <dialog class="sheet" id="sheet" aria-label="Coin details">
+    <button class="close-x" type="button" data-close aria-label="Close">×</button>
+    <div id="sheet-body"></div>
+    <div class="row-actions"><button class="btn" type="button" data-close>Close</button><button class="btn primary" id="sheet-pick" type="button">Draft</button></div>
+  </dialog>
+  <dialog class="sheet" id="leave-draft" aria-labelledby="leave-draft-title">
+    <button class="close-x" type="button" data-close aria-label="Close">×</button>
+    <h2 id="leave-draft-title">Leave the draft?</h2>
+    <p class="muted">The draft keeps running. If your clock runs out, the best coin left is drafted for you. Resume from Home in this tab.</p>
+    <div class="row-actions"><button class="btn" type="button" data-close>Stay</button><a class="btn primary" href="/">Go Home</a></div>
+  </dialog>
+</section>
 
-  <div class="fives" id="fives" hidden>
-    <div class="fives-inner">
-      <div class="game-nav"><a href="/">← Home</a></div>
-      <p class="kicker">Draft Night is complete</p>
-      <h2 class="fives-title">STARTING FIVES</h2>
-      <div class="fives-row r0" id="fives0"></div>
-      <div class="vs">VS</div>
-      <div class="fives-row r1" id="fives1"></div>
-      <button class="btn" id="skip-fives" type="button" hidden>Skip reveal</button>
-      <button class="btn primary big" id="play-3d" type="button" hidden>Play 3D Round →</button>
-    </div>
+<!-- Starting Five -->
+<section id="v-five" class="view fo five" hidden>
+  <header class="fo-top">
+    <button class="chip-btn" id="five-back" type="button">← Draft review</button>
+    <div class="fo-head"><b>Starting Five</b><small id="five-sub">Both lineups are locked</small></div>
+    <a class="chip-btn" href="/">Home</a>
+  </header>
+  <div class="five-teams" id="five-teams"></div>
+  <section class="five-roles" aria-labelledby="roles-title">
+    <h2 id="roles-title">The five roles</h2>
+    <div class="role-grid" id="role-grid"></div>
+  </section>
+  <div class="five-actions">
+    <p class="muted" id="five-note"></p>
+    <div class="row-actions"><button class="btn" id="five-review" type="button">Review draft</button><button class="btn primary big" id="enter" type="button">Enter Bag Breach</button></div>
   </div>
 </section>
 
-<div class="reveal-float" id="reveal-float" aria-live="polite"></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="/app.js"></script>
 </body>

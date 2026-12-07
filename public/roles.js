@@ -26,10 +26,9 @@ export function arenaRole(cardRole) {
   return { key, ...ARENA_ROLES[key] };
 }
 
-/** Relative 1–5 bars for the draft card and the detail panel. */
+/** Relative 1–5 bars for the draft card and the detail panel (damage is per hit, matching each trait). */
 export function roleBars(cardRole) {
   const r = arenaRole(cardRole);
-  const dps = r.damage / r.fireEvery;
   const scale = (v, lo, hi) => Math.max(1, Math.min(5, Math.round(1 + 4 * (v - lo) / (hi - lo))));
-  return { Speed: scale(r.speed, 4.3, 6.4), Toughness: scale(r.hp, 80, 155), Range: scale(r.range, 9, 18), Damage: scale(dps, 45, 78) };
+  return { Speed: scale(r.speed, 4.3, 6.4), Toughness: scale(r.hp, 80, 155), Range: scale(r.range, 9, 18), 'Per hit': scale(r.damage, 16, 46) };
 }

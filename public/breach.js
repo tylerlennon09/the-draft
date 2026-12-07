@@ -309,8 +309,9 @@ function startRound(spec) {
   bot.site = Math.random() < .5 ? 'A' : 'B'; bot.switched = false; bot.think = 0;
   me = null; setControlled(units.find((u) => u.side === 0 && u.i === (round.attack === 0 ? carrier.i : 0)), false);
   buildRoster(); paintUI(); $('#feed').replaceChildren();
+  if (practice) feed(`Practice · Bot 1 plays ${names.opponent}'s five. Not shared, not scored.`, 'key');
   const sideText = round.attack === 0 ? 'You attack · plant the bag' : 'You defend · stop the plant';
-  $('#round-label').textContent = round.deciding ? 'Deciding round' : `Round ${round.n}`; $('#round-side').textContent = sideText;
+  $('#round-label').textContent = (round.deciding ? 'Deciding round' : `Round ${round.n}`) + (practice ? ' · Practice' : ''); $('#round-side').textContent = sideText;
   $('#clock').textContent = fmt(round.clock);
   banner(round.deciding ? 'Deciding round' : `Round ${round.n}`, round.attack === 0 ? 'You attack' : 'You defend', spec.explain, '3');
   paused = false;
@@ -333,7 +334,7 @@ function endRound() {
   sfx(won ? 'win' : 'lose');
   const last = match.rounds.at(-1); last.play = decisive;
   const next = nextRound(match);
-  $('#result-kicker').textContent = match.over ? 'Match over' : round.deciding ? 'Deciding round' : `Round ${round.n} result`;
+  $('#result-kicker').textContent = (practice ? 'Practice · ' : '') + (match.over ? 'Match over' : round.deciding ? 'Deciding round' : `Round ${round.n} result`);
   $('#result-title').textContent = match.over ? (match.winner === 0 ? 'You win Bag Breach' : 'Bot 1 wins Bag Breach') : (won ? `You take round ${round.n}` : `Bot 1 takes round ${round.n}`);
   $('#result-why').textContent = round.why;
   $('#result-play').textContent = decisive ? `${match.over ? 'Deciding play' : 'Key play'}: ${decisive}` : '';
@@ -912,7 +913,7 @@ async function load() {
   practice = !s.solo;
   names = [s.seats[mine]?.name || 'You', practice ? 'Bot 1' : (s.seats[theirs]?.name || 'Bot 1')];
   names[0] = 'You';
-  if (practice) feed(`Practice · Bot 1 plays ${s.seats[theirs]?.name ?? 'your opponent'}'s five. Not shared, not scored.`, 'key');
+  names.opponent = s.seats[theirs]?.name ?? 'your opponent';
 }
 setMute(muted);
 try {
