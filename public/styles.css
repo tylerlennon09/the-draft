@@ -101,19 +101,19 @@ dialog::backdrop { background: rgba(8,10,9,.62); }
 .fo-filter { display: flex; gap: 6px; flex-wrap: wrap; }
 .fo-filter .chip-btn { min-height: 34px; padding: 5px 10px; }
 .fo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 8px; }
-.card[data-id] { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 2px 10px; align-items: center; text-align: left; padding: 10px; min-height: 92px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); width: auto; }
+.card[data-id] { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: auto auto minmax(2.5em, auto) auto; gap: 2px 10px; align-items: center; text-align: left; padding: 10px; min-height: 92px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); width: auto; }
 .card[data-id] .art { grid-row: 1 / 3; }
 .card[data-id]:hover { border-color: rgba(255,255,255,.3); }
 .card-main { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .card-main b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-trait { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: var(--ink); }
-.card-trait > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card-mkt { grid-column: 1 / -1; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.card-trait { grid-column: 1 / -1; grid-row: 3; align-self: start; min-width: 0; font-size: 13px; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
+.card[data-id] > .role { grid-column: 2; grid-row: 2; justify-self: start; }
+.card-mkt { grid-column: 1 / -1; grid-row: 4; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .card.sel { border-color: var(--p0); box-shadow: 0 0 0 1px var(--p0) inset; background: #26302a; }
 .card.auto { border-color: #ffb4a8; border-style: dashed; }
 .card.taken { opacity: .55; }
 .card.taken.mine { opacity: .7; }
-.card .stamp { position: absolute; top: 8px; right: 8px; padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 800; background: #2f2a22; color: var(--p1); }
+.card .stamp { grid-column: 1 / -1; grid-row: 5; justify-self: start; padding: 2px 6px; border-radius: 6px; font-size: 11px; font-weight: 800; background: #2f2a22; color: var(--p1); }
 .card.taken.mine .stamp { background: #233026; color: var(--p0); }
 .fo-board.waiting .card:not(.taken) { cursor: help; }
 .fo-meta { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
@@ -183,9 +183,9 @@ dialog::backdrop { background: rgba(8,10,9,.62); }
   .card[data-id] { grid-template-columns: 36px minmax(0, 1fr); min-height: 84px; padding: 8px; gap: 2px 8px; }
   .card[data-id] .art { width: 36px; height: 36px; }
   .card-main b { font-size: 14px; max-width: 100%; }
-  .card-trait { grid-column: 1 / -1; flex-wrap: wrap; font-size: 12px; gap: 4px 6px; }
-  .card-trait > span:last-child { white-space: normal; }
-  .card .stamp { top: 6px; right: 6px; font-size: 10px; }
+  .card-trait { font-size: 12px; }
+
+  .card .stamp { font-size: 10px; }
   .fo-strip { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 8px max(10px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); background: var(--panel-strong); border-top: 1px solid var(--line); }
   .strip-cur { display: grid; text-align: center; min-width: 54px; } .strip-cur small { font-size: 11px; color: var(--muted); } .strip-cur b { font-size: 14px; }
   .fo-strip .slots { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }

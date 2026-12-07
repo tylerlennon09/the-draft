@@ -269,7 +269,8 @@ function renderBoard() {
       aria-label="$${esc(c.ticker)}, ${r.label}${p ? `, drafted by ${youOrName(p.side)} pick ${p.n}` : ''}">
       ${art(c)}
       <span class="card-main"><b>$${esc(c.ticker)}</b></span>
-      <span class="card-trait">${roleChip(c.role)}<span>${esc(r.short)}</span></span>
+      ${roleChip(c.role)}
+      <span class="card-trait">${esc(r.short)}</span>
       <span class="card-mkt">${esc(c.stats?.price ?? '')}${c.stats?.cap ? ` · cap ${esc(c.stats.cap)}` : ''}</span>
       ${p ? `<span class="stamp">${esc(youOrName(p.side))} · #${p.n}${p.auto ? ' auto' : ''}</span>` : ''}
     </button>`;
