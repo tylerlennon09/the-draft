@@ -2,6 +2,7 @@
 // Vanilla JS, one SSE stream per seat with a polling fallback. The server clock and the settled room
 // status always win over anything shown locally, so reloads, slow networks and background tabs re-sync.
 import { arenaRole, roleBars, ARENA_ROLES } from './roles.js';
+import { TIERS, TIER_ORDER, TOP_TIER_LIMIT, canDraftTier } from './tiers.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
@@ -12,7 +13,7 @@ const phone = matchMedia('(max-width: 760px)');
 
 const S = {
   roomId: null, token: null, s: null, offset: 0,
-  selected: null, filter: 'All', q: '', review: false, picking: false,
+  selected: null, filter: 'All', tier: 'All', q: '', review: false, picking: false,
   seenPicks: 0, fresh: new Set(), noteUntil: 0,
 };
 
@@ -37,10 +38,14 @@ function bars(role) {
   return `<dl class="bars">${Object.entries(roleBars(role)).map(([k, v]) => `<div><dt>${k}</dt><dd aria-label="${v} of 5"><i style="--v:${v}"></i></dd></div>`).join('')}</dl>`;
 }
 const roleChip = (role) => { const r = arenaRole(role); return `<span class="role r-${r.key}">${r.label}</span>`; };
+const tierOf = (c) => TIERS[c?.tier] ?? TIERS.wick;
+const tierChip = (c) => { const t = tierOf(c); return `<span class="tier t-${t.id}"><i class="tier-dot ${t.id}"></i>${t.name}</span>`; };
+const heldTiers = (side) => (S.s?.picks ?? []).filter((p) => p.side === side).map((p) => cardOf(p.cardId)?.tier);
+const tierOk = (c, side = S.s?.side) => canDraftTier(heldTiers(side), c.tier);
 /** The coin the server will draft for you if your clock expires: best rank still on the board. */
 function autoPick() {
   const s = S.s; const taken = new Set(s.picks.map((p) => p.cardId));
-  return s.pool.cards.filter((c) => !taken.has(c.id)).sort((a, b) => a.rank - b.rank)[0];
+  return s.pool.cards.filter((c) => !taken.has(c.id) && tierOk(c)).sort((a, b) => a.rank - b.rank)[0];
 }
 
 // ---------------- dialogs (focus returns to the opener) ----------------
@@ -248,10 +253,11 @@ setInterval(tick, 200);
 
 // ---------------- board ----------------
 function renderFilter() {
-  const el = $('#filter'); if (el.childElementCount) { for (const b of el.children) b.setAttribute('aria-pressed', String(b.dataset.f === S.filter)); return; }
-  el.innerHTML = ['All', ...ROLE_KEYS].map((f) => `<button type="button" class="chip-btn" data-f="${f}" aria-pressed="${f === S.filter}">${f}</button>`).join('');
+  const el = $('#filter'); if (el.childElementCount) { for (const b of el.querySelectorAll('[data-f]')) b.setAttribute('aria-pressed', String(b.dataset.f === S.filter)); for (const b of el.querySelectorAll('[data-t]')) b.setAttribute('aria-pressed', String(b.dataset.t === S.tier)); return; }
+  el.innerHTML = ['All', ...ROLE_KEYS].map((f) => `<button type="button" class="chip-btn" data-f="${f}" aria-pressed="${f === S.filter}">${f}</button>`).join('')
+    + `<span class="filter-gap" aria-hidden="true"></span>` + ['All', ...TIER_ORDER].map((t) => `<button type="button" class="chip-btn tierf" data-t="${t}" aria-pressed="${t === S.tier}">${t === 'All' ? 'All tiers' : `<i class="tier-dot ${t}"></i>${TIERS[t].name}`}</button>`).join('');
 }
-$('#filter').addEventListener('click', (e) => { const b = e.target.closest('[data-f]'); if (!b) return; S.filter = b.dataset.f; renderFilter(); renderBoard(); });
+$('#filter').addEventListener('click', (e) => { const b = e.target.closest('[data-f],[data-t]'); if (!b) return; if (b.dataset.f) S.filter = b.dataset.f; else S.tier = b.dataset.t; renderFilter(); renderBoard(); });
 $('#q').addEventListener('input', (e) => { S.q = e.target.value.trim().toLowerCase(); renderBoard(); });
 
 function renderBoard() {
@@ -259,26 +265,27 @@ function renderBoard() {
   if (!s.pool) { board.innerHTML = `<p class="muted">The board appears when the draft starts.</p>`; $('#pool-meta').textContent = ''; return; }
   const taken = new Map(s.picks.map((p) => [p.cardId, p]));
   const locked = s.status === 'complete';
-  const shown = s.pool.cards.filter((c) => (S.filter === 'All' || arenaRole(c.role).key === S.filter)
+  const shown = s.pool.cards.filter((c) => (S.filter === 'All' || arenaRole(c.role).key === S.filter) && (S.tier === 'All' || c.tier === S.tier)
     && (!S.q || c.ticker.toLowerCase().includes(S.q.replace(/^\$/, '')) || c.name.toLowerCase().includes(S.q)));
   board.classList.toggle('locked', locked);
   board.innerHTML = shown.length ? shown.map((c) => {
     const p = taken.get(c.id), r = arenaRole(c.role);
-    const st = p ? (p.side === s.side ? 'mine' : 'theirs') : '';
-    return `<button type="button" class="card ${p ? `taken ${st}` : ''} ${S.selected === c.id ? 'sel' : ''}" data-id="${esc(c.id)}" aria-pressed="${S.selected === c.id}"
-      aria-label="$${esc(c.ticker)}, ${r.label}${p ? `, drafted by ${youOrName(p.side)} pick ${p.n}` : ''}">
+    const st = p ? (p.side === s.side ? 'mine' : 'theirs') : '', t = tierOf(c), capped = !p && !locked && !tierOk(c);
+    return `<button type="button" class="card t-${t.id} ${p ? `taken ${st}` : ''} ${capped ? 'capped' : ''} ${S.selected === c.id ? 'sel' : ''}" data-id="${esc(c.id)}" aria-pressed="${S.selected === c.id}"
+      aria-label="$${esc(c.ticker)}, ${r.label}, ${t.name}${p ? `, drafted by ${youOrName(p.side)} pick ${p.n}` : ''}${capped ? `, you already hold ${TOP_TIER_LIMIT} Red Sweeps` : ''}">
       ${art(c)}
       <span class="card-main"><b>$${esc(c.ticker)}</b></span>
-      ${roleChip(c.role)}
-      <span class="card-trait">${esc(r.short)}</span>
-      <span class="card-mkt">${esc(c.stats?.price ?? '')}${c.stats?.cap ? ` · cap ${esc(c.stats.cap)}` : ''}</span>
+      <span class="card-chips">${roleChip(c.role)}${tierChip(c)}</span>
+      <span class="card-trait">${esc(r.short)} · <span class="card-atk">${esc(t.short)}</span></span>
+      <span class="card-mkt">${c.stats?.cap ? `cap ${esc(c.stats.cap)}` : 'cap unknown'}</span>
       ${p ? `<span class="stamp">${esc(youOrName(p.side))} · #${p.n}${p.auto ? ' auto' : ''}</span>` : ''}
     </button>`;
   }).join('') : `<p class="muted empty">No coins match. <button type="button" class="linkish" id="clear-q">Clear search</button></p>`;
   $('#clear-q')?.addEventListener('click', () => { S.q = ''; S.filter = 'All'; $('#q').value = ''; renderFilter(); renderBoard(); });
   const p = s.pool;
-  $('#pool-meta').textContent = p.mode === 'frozen' ? `Pump.fun coins · market numbers frozen ${stamp(p.pricesTo)}, never live. Market numbers never change how a coin plays.`
-    : 'Sample board · fixture coins. Market numbers never change how a coin plays.';
+  $('#pool-meta').textContent = p.mode === 'live' ? `Live Pump.fun board · caps from ${stamp(p.updatedAt)}, held for this room. Cap rank sets the tier: top 4 Red Sweep, next 6 Flush, last 6 Wick. A five holds at most ${TOP_TIER_LIMIT} Red Sweeps.`
+    : p.mode === 'frozen' ? `Saved Pump.fun board from ${stamp(p.pricesTo)} (the live board is unavailable, so these caps are not current). Cap rank sets the tier. A five holds at most ${TOP_TIER_LIMIT} Red Sweeps.`
+    : `Sample board · fixture coins. A five holds at most ${TOP_TIER_LIMIT} Red Sweeps.`;
 }
 $('#board').addEventListener('click', (e) => {
   const card = e.target.closest('.card[data-id]'); if (!card) return;
@@ -299,8 +306,9 @@ function detailHtml(c) {
   return `<div class="dt-head">${art(c, 'big')}<div><p class="kicker">${p ? `${esc(youOrName(p.side))} · pick #${p.n}` : 'On the board'}</p><h3>$${esc(c.ticker)}</h3><p class="muted">${esc(c.name)}</p></div></div>
     <p class="dt-role">${roleChip(c.role)} <span>${esc(r.trait)}</span></p>
     ${bars(c.role)}
-    <dl class="dt-mkt">${st.price ? `<div><dt>Price</dt><dd>${esc(st.price)}</dd></div>` : ''}${st.cap ? `<div><dt>Cap</dt><dd>${esc(st.cap)}</dd></div>` : ''}${st.liquidity ? `<div><dt>Liquidity</dt><dd>${esc(st.liquidity)}</dd></div>` : ''}${st.change ? `<div><dt>24h</dt><dd>${esc(st.change)}</dd></div>` : ''}</dl>
-    <p class="dt-note">${c.live ? `Frozen ${esc(stamp(c.live.quotedAt))}. ` : ''}Market numbers are for reference only.${c.live?.links?.dex ? ` <a href="${esc(c.live.links.dex)}" target="_blank" rel="noopener noreferrer">Chart</a>` : ''}</p>`;
+    <div class="dt-tier t-${tierOf(c).id}"><p>${tierChip(c)} <b>${esc(tierOf(c).label)}</b></p><p>${esc(tierOf(c).preview)}</p><p class="tradeoff"><b>Tradeoff</b> ${esc(tierOf(c).tradeoff)}</p></div>
+    <dl class="dt-mkt">${st.cap ? `<div><dt>Cap</dt><dd>${esc(st.cap)}</dd></div>` : '<div><dt>Cap</dt><dd>Unknown</dd></div>'}${st.price ? `<div><dt>Price</dt><dd>${esc(st.price)}</dd></div>` : ''}${st.liquidity ? `<div><dt>Liquidity</dt><dd>${esc(st.liquidity)}</dd></div>` : ''}${st.change ? `<div><dt>24h</dt><dd>${esc(st.change)}</dd></div>` : ''}</dl>
+    <p class="dt-note">${c.live ? `Quoted ${esc(stamp(c.live.quotedAt))}, held for this room. ` : ''}Cap sets the tier only; the role sets speed, health and range.${c.live?.links?.dexscreener ?? c.live?.links?.dex ? ` <a href="${esc(c.live.links.dexscreener ?? c.live.links.dex)}" target="_blank" rel="noopener noreferrer">Chart</a>` : ''}</p>`;
 }
 function pickState(id) {
   const s = S.s, c = cardOf(id);
@@ -311,6 +319,7 @@ function pickState(id) {
   if (s.status !== 'drafting') return { ok: false, label: 'Draft not started' };
   if (now() < s.startsAt) return { ok: false, label: 'Draft opens in a moment' };
   if (s.onClock !== s.side) return { ok: false, label: `${nameOf(s.onClock)} is picking` };
+  if (!tierOk(c)) return { ok: false, label: `You hold ${TOP_TIER_LIMIT} Red Sweeps · pick Flush or Wick` };
   if (S.picking) return { ok: false, label: 'Drafting…' };
   return { ok: true, label: `Draft $${c.ticker}` };
 }
@@ -358,11 +367,12 @@ function lineupHtml(side, compact = false) {
   const slots = nums.map((n, i) => {
     const p = mine[i]; const c = p && cardOf(p.cardId);
     if (!c) return `<li class="slot empty ${s.status === 'drafting' && s.picks.length + 1 === n ? 'next' : ''}"><small>Pick ${n}</small></li>`;
-    return `<li class="slot ${S.fresh.has(p.n) ? 'fresh' : ''}">${art(c)}<b>$${esc(c.ticker)}</b>${compact ? '' : roleChip(c.role)}</li>`;
+    return `<li class="slot ${S.fresh.has(p.n) ? 'fresh' : ''}">${art(c)}<b>$${esc(c.ticker)}</b>${compact ? `<i class="tier-dot ${tierOf(c).id}" title="${tierOf(c).name}"></i>` : `${roleChip(c.role)}${tierChip(c)}`}</li>`;
   }).join('');
   const roles = mine.map((p) => arenaRole(cardOf(p.cardId).role).key);
   const missing = ROLE_KEYS.filter((k) => !roles.includes(k));
-  const mix = compact ? '' : `<p class="mix">${roles.length ? `${ROLE_KEYS.filter((k) => roles.includes(k)).map((k) => `${k}${roles.filter((r) => r === k).length > 1 ? ` ×${roles.filter((r) => r === k).length}` : ''}`).join(' · ')}` : 'No picks yet'}${missing.length && roles.length < 5 ? ` <span class="muted">· open: ${missing.join(', ')}</span>` : ''}</p>`;
+  const tiers = mine.map((p) => tierOf(cardOf(p.cardId)).name);
+  const mix = compact ? '' : `<p class="mix">${tiers.length ? `${TIER_ORDER.map((t) => [TIERS[t].name, tiers.filter((x) => x === TIERS[t].name).length]).filter(([, n]) => n).map(([n, k]) => `${k} ${n}`).join(' · ')}<br>` : ''}${roles.length ? `${ROLE_KEYS.filter((k) => roles.includes(k)).map((k) => `${k}${roles.filter((r) => r === k).length > 1 ? ` ×${roles.filter((r) => r === k).length}` : ''}`).join(' · ')}` : 'No picks yet'}${missing.length && roles.length < 5 ? ` <span class="muted">· open: ${missing.join(', ')}</span>` : ''}</p>`;
   return `<h3>${side === s.side ? 'Your five' : `${esc(nameOf(side))}'s five`} <small>${mine.length}/5</small></h3><ol class="slots">${slots}</ol>${mix}`;
 }
 function renderLineups() { const s = S.s; $('#lineup0').innerHTML = lineupHtml(s.side); $('#lineup1').innerHTML = lineupHtml(1 - s.side); $('#lineup0').className = 'fo-lineup me'; $('#lineup1').className = 'fo-lineup them'; }
@@ -389,7 +399,7 @@ $('#copy-invite').onclick = async () => {
 function fiveHtml(side) {
   const s = S.s; const cards = s.lineups[side];
   return `<section class="five-team ${side === s.side ? 'me' : 'them'}"><h2>${side === s.side ? 'Your Starting Five' : `${esc(nameOf(side))}'s Starting Five`}</h2>
-    <ol>${cards.map((c) => { const r = arenaRole(c.role); return `<li>${art(c)}<div><b>$${esc(c.ticker)}</b>${roleChip(c.role)}<small>${esc(r.short)} · pick #${c.pickNo}</small></div></li>`; }).join('')}</ol></section>`;
+    <ol>${cards.map((c) => { const r = arenaRole(c.role), t = tierOf(c); return `<li>${art(c)}<div><b>$${esc(c.ticker)}</b><span class="card-chips">${roleChip(c.role)}${tierChip(c)}</span><small>${esc(r.short)} · ${esc(t.short)}</small><small class="tradeoff">${esc(t.tradeoff)}</small><small class="muted">cap ${esc(c.stats?.cap ?? 'unknown')} · pick #${c.pickNo}</small></div></li>`; }).join('')}</ol></section>`;
 }
 function renderFive() {
   const s = S.s;

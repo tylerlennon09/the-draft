@@ -107,7 +107,7 @@ dialog::backdrop { background: rgba(8,10,9,.62); }
 .card-main { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
 .card-main b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-trait { grid-column: 1 / -1; grid-row: 3; align-self: start; min-width: 0; font-size: 13px; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; }
-.card[data-id] > .role { grid-column: 2; grid-row: 2; justify-self: start; }
+.card[data-id] > .card-chips { grid-column: 2; grid-row: 2; }
 .card-mkt { grid-column: 1 / -1; grid-row: 4; font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .card.sel { border-color: var(--p0); box-shadow: 0 0 0 1px var(--p0) inset; background: #26302a; }
 .card.auto { border-color: #ffb4a8; border-style: dashed; }
@@ -293,3 +293,26 @@ body:has(#v-home:not([hidden])) #bg { display: none; }
 .home-spotlight small { display: block; padding: 0 9px 9px; color: var(--muted); font-size: 12px; }
 .home-coin-head .role { margin-left: auto; }
 .home-intro .kicker { margin-bottom: 12px; }
+
+/* market-cap tiers: crimson is reserved for red candles */
+:root { --candle: #d11f3a; }
+.card-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.tier { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border-radius: 6px; font: 800 11px/1 var(--body); letter-spacing: .02em; white-space: nowrap; color: #ffd0d6; background: #d11f3a1f; border: 1px solid #d11f3a80; }
+.tier.t-sweep { background: #d11f3a3a; border-color: var(--candle); color: #fff0f2; }
+.tier.t-wick { background: transparent; }
+.tier-dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 2px; background: var(--candle); }
+.tier-dot.flush { width: 7px; height: 11px; }
+.tier-dot.wick { width: 4px; height: 11px; }
+.tier-dot.sweep { width: 11px; height: 11px; box-shadow: 0 0 0 2px #d11f3a55; }
+.card-atk { color: #ffc2ca; }
+.card.capped { opacity: .5; }
+.card.capped::after { content: "2 Red Sweeps held"; position: absolute; right: 8px; bottom: 8px; font-size: 10px; font-weight: 800; color: #ffc2ca; }
+.card.t-sweep:not(.taken) { border-color: #d11f3a66; }
+.filter-gap { display: inline-block; width: 1px; height: 22px; margin: 0 4px; background: var(--line); vertical-align: middle; }
+.chip-btn.tierf { display: inline-flex; align-items: center; gap: 6px; }
+.dt-tier { margin: 10px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #d11f3a66; background: #d11f3a12; font-size: 13px; line-height: 1.4; }
+.dt-tier p { margin: 0 0 4px; } .dt-tier p:last-child { margin: 0; }
+.dt-tier.t-sweep { border-color: var(--candle); }
+.tradeoff b { color: #ffc2ca; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; margin-right: 4px; }
+.five-team small.tradeoff { color: #ffc2ca; }
+.slot .tier { margin-left: 4px; }
