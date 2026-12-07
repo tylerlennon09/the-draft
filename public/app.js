@@ -120,7 +120,7 @@ async function boot() {
   if (S.token && peek.seated) return connect();
   if (!invite || !peek.validInvite) return message('No seat', 'This link has no valid invite', 'Open the room from the tab you drafted in, or ask the host to send the full invite link.');
   if (peek.full) return message('Room full', 'Both seats are taken', `${peek.host}'s room already has two players.`);
-  $('#join-lede').innerHTML = `<b>${esc(peek.host)}</b> invited you to a private draft. Take turns building a five-coin squad, then compare Starting Fives.`;
+  $('#join-lede').innerHTML = `<b>${esc(peek.host)}</b> invited you to draft together. Take turns picking five coins each. After the draft, each of you practises Bag Breach solo against Bot 1.`;
   show('v-join');
   $('#f-join').onsubmit = async (ev) => {
     ev.preventDefault();
@@ -404,7 +404,7 @@ function renderFive() {
   $('#five-sub').textContent = s.solo ? `You vs ${nameOf(1 - s.side)} · both lineups locked` : `${nameOf(0)} vs ${nameOf(1)} · both lineups locked`;
   $('#enter').textContent = s.solo ? 'Enter Bag Breach' : 'Practice Bag Breach';
   $('#five-note').textContent = s.solo ? 'You attack first. Sides swap after round 1 with the same lineups.'
-    : `Shared 3D play is not built yet. Practice runs your five against Bot 1 playing ${nameOf(1 - s.side)}'s five. Nothing is shared or scored.`;
+    : `You drafted together. The arena is solo practice: your five against Bot 1 playing ${nameOf(1 - s.side)}'s five. Nothing is shared or scored.`;
 }
 $('#five-back').onclick = () => { S.review = true; render(); };
 $('#five-review').onclick = () => { S.review = true; render(); };

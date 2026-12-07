@@ -31,7 +31,7 @@ body.bb #bg { display: none; }
 .bb-next:empty { display: none; }
 
 /* First-round prompts: three short steps that tick off as you do them. Full controls stay under ? / H. */
-.bb-coach { position: absolute; left: 50%; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 76px); transform: translateX(-50%); margin: 0; padding: 0; list-style: none; display: flex; gap: 8px; pointer-events: none; align-items: stretch; }
+.bb-coach { position: absolute; z-index: 4; left: 50%; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 76px); transform: translateX(-50%); margin: 0; padding: 0; list-style: none; display: flex; gap: 8px; pointer-events: none; align-items: stretch; }
 .bb-coach li { display: flex; flex-direction: column; gap: 2px; min-width: 150px; max-width: 230px; padding: 8px 12px; border-radius: 12px; background: var(--panel-strong); border: 1px solid var(--p0); box-shadow: 0 6px 20px #0008; transition: opacity .4s, transform .4s; }
 .bb-coach li b { font: 900 12px/1 var(--body); text-transform: uppercase; letter-spacing: .08em; color: var(--p0); }
 .bb-coach li span { font: 700 14px/1.25 var(--body); }
@@ -41,7 +41,7 @@ body.bb #bg { display: none; }
 .bb-coach li.more span { font-size: 12px; color: var(--muted); font-weight: 600; }
 
 /* Move preview confirm (touch) */
-.bb-confirm { position: absolute; left: 50%; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 76px); transform: translateX(-50%); display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 14px; background: var(--panel-strong); border: 1px solid var(--p0); box-shadow: 0 6px 20px #0008; }
+.bb-confirm { position: absolute; z-index: 4; left: 50%; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 76px); transform: translateX(-50%); display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 14px; background: var(--panel-strong); border: 1px solid var(--p0); box-shadow: 0 6px 20px #0008; }
 .bb-confirm span { font-weight: 800; font-size: 13px; }
 .bb-confirm .btn, .bb-confirm .chip-btn { min-height: 44px; white-space: nowrap; }
 
@@ -159,8 +159,9 @@ kbd { font: 700 10px/1 var(--body); padding: 2px 4px; border-radius: 4px; border
   .bb-unit img, .bb-unit .art { width: 26px; height: 26px; grid-row: auto; }
   .bb-unit small, .bb-unit kbd { display: none; }
   .bb-unit b { font-size: 10px; max-width: 100%; }
-  .bb-orders { justify-content: center; max-width: none; }
-  .bb-orders .chip-btn { min-height: 34px; padding: 4px 9px; font-size: 12px; }
+  /* one row of orders, so the stick and Fire never ride up over the roster on a 360 px phone */
+  .bb-orders { justify-content: center; max-width: none; flex-wrap: nowrap; gap: 4px; }
+  .bb-orders .chip-btn { min-height: 34px; padding: 4px 9px; font-size: 12px; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
   .bb-orders kbd { display: none; }
   .help-grid { grid-template-columns: 1fr; }
   .dialog-actions { flex-direction: column-reverse; align-items: stretch; }
@@ -176,3 +177,4 @@ kbd { font: 700 10px/1 var(--body); padding: 2px 4px; border-radius: 4px; border
   body.coaching .bb-feed { display: none; }
   .bb-confirm { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); transform: none; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 250px); justify-content: space-between; }
 }
+@media (max-width: 380px) { .bb-orders .chip-btn { padding: 4px 7px; } }

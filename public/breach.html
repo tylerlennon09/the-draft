@@ -109,6 +109,30 @@
   <div class="dialog-actions"><a class="btn" href="/">Home</a><button class="btn primary" id="missing-solo" type="button">Start a solo draft</button></div>
 </dialog>
 
-<script type="module" src="/breach.js"></script>
+<dialog class="bb-dialog" id="load-fail" aria-labelledby="load-fail-title">
+  <h2 id="load-fail-title">The arena didn't load</h2>
+  <p id="load-fail-body">The 3D engine couldn't start. Check the connection and reload, or go back to your lineup.</p>
+  <div class="dialog-actions"><a class="btn" id="load-fail-back" href="/">Back to lineup</a><button class="btn primary" id="load-fail-reload" type="button">Reload</button></div>
+</dialog>
+<script>
+// Runs even when the 3D module can't: a CDN that won't serve three.js, a browser without WebGL, or a very slow first load.
+(() => {
+  const room = new URLSearchParams(location.search).get('room');
+  const d = document.getElementById('load-fail');
+  document.getElementById('load-fail-back').href = room ? '/r/' + encodeURIComponent(room) : '/';
+  document.getElementById('load-fail-reload').onclick = () => location.reload();
+  const show = (title, body) => {
+    if (window.__bbReady) return;
+    document.getElementById('load-fail-title').textContent = title; document.getElementById('load-fail-body').textContent = body;
+    if (!d.open) d.showModal();
+  };
+  const broke = () => show("The arena didn't load", "The 3D engine couldn't start on this browser or connection. Reload to try again, or go back to your lineup.");
+  addEventListener('error', (e) => { if (!window.__bbReady && (e.target?.tagName === 'SCRIPT' || /WebGL|three|import/i.test(e.message || ''))) broke(); }, true);
+  window.__bbLoadFailed = broke;
+  setTimeout(() => show('Still loading the arena', 'This is taking longer than usual. Keep waiting, reload, or go back to your lineup.'), 20000);
+  window.__bbLoaded = () => { window.__bbReady = true; if (d.open) d.close(); };
+})();
+</script>
+<script type="module" src="/breach.js" onerror="window.__bbLoadFailed && __bbLoadFailed()"></script>
 </body>
 </html>

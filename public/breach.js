@@ -1320,7 +1320,9 @@ try {
   match = newMatch(); score();
   startRound(nextRound(match));
   requestAnimationFrame(frame);
+  window.__bbLoaded?.();
 } catch (e) {
+  window.__bbLoaded?.(); // the room problem has its own dialog
   $('#missing-body').textContent = e.message; openDialog($('#missing'));
 }
 
