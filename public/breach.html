@@ -28,9 +28,13 @@
 
   <div class="bb-objective" id="objective" role="status" aria-live="polite">
     <span id="bag-line">Bag · ready</span>
+    <span class="bb-next" id="next-line"></span>
     <div class="bb-progress" id="progress" hidden><i id="progress-bar"></i><span id="progress-text"></span></div>
   </div>
   <ol class="bb-feed" id="feed" aria-label="Round events"></ol>
+  <ol class="bb-coach" id="coach" aria-label="First round" hidden></ol>
+  <div class="bb-hurt" id="hurt" aria-hidden="true"></div>
+  <div class="bb-incoming" id="incoming" aria-hidden="true"></div>
 
   <canvas class="bb-mini" id="mini" width="240" height="170" aria-label="Minimap"></canvas>
   <div class="bb-labels" id="labels" aria-hidden="true"></div>
@@ -39,9 +43,10 @@
     <div class="bb-me" id="me"></div>
     <div class="bb-roster" id="roster" role="toolbar" aria-label="Switch coin (1–5)"></div>
     <div class="bb-orders" role="toolbar" aria-label="Orders for the other four">
-      <button class="chip-btn" data-order="move" type="button" title="Move the other four to the aim point (Z)">Move <kbd>Z</kbd></button>
+      <button class="chip-btn" data-order="move" type="button" title="Send the two nearest teammates to your aim point (Z) · Shift+Z sends all four">Move <kbd>Z</kbd></button>
       <button class="chip-btn" data-order="hold" type="button" title="Hold where they are (X)">Hold <kbd>X</kbd></button>
-      <button class="chip-btn" data-order="escort" type="button" title="Follow the bag carrier (C)">Escort <kbd>C</kbd></button>
+      <button class="chip-btn" data-order="escort" type="button" title="Follow the bag carrier (C)">Escort <span id="escort-who"></span> <kbd>C</kbd></button>
+      <button class="chip-btn bag-btn" id="pass" type="button" hidden>Pass bag <kbd>F</kbd></button>
       <button class="chip-btn" id="drop" type="button" title="Drop the bag (G)" hidden>Drop bag <kbd>G</kbd></button>
     </div>
   </section>
@@ -50,6 +55,13 @@
     <div class="bb-stick" id="stick"><i id="stick-knob"></i></div>
     <button class="bb-act" id="act" type="button">Plant</button>
     <button class="bb-fire" id="fire" type="button">Fire</button>
+  </div>
+
+  <div class="bb-confirm" id="move-confirm" role="group" aria-label="Confirm Move" hidden>
+    <span id="move-confirm-text">Send the other four to the marks?</span>
+    <button class="chip-btn" id="move-cancel" type="button">Cancel</button>
+    <button class="chip-btn" id="move-all" type="button">All 4</button>
+    <button class="btn primary" id="move-send" type="button">Send 2</button>
   </div>
 
   <div class="bb-banner" id="banner" hidden><p class="kicker" id="banner-kicker"></p><h2 id="banner-title"></h2><p id="banner-body"></p><b class="bb-count" id="banner-count"></b></div>
@@ -62,15 +74,16 @@
     <div><h3>Desktop</h3><ul>
       <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move your coin</li>
       <li>Mouse aims · <b>click</b> or <kbd>Space</kbd> fires (aim assist picks the enemy nearest your aim)</li>
-      <li><kbd>E</kbd> hold to plant, defuse or pick up the bag · <kbd>G</kbd> drop it</li>
-      <li><kbd>1</kbd>–<kbd>5</kbd> switch coin · <kbd>Z</kbd> move the other four to your aim · <kbd>X</kbd> hold · <kbd>C</kbd> escort</li>
+      <li><kbd>E</kbd> hold to plant, defuse or pick up the bag · <kbd>F</kbd> pass it to the nearest teammate (or take it from them) · <kbd>G</kbd> drop it</li>
+      <li><kbd>1</kbd>–<kbd>5</kbd> switch coin · <kbd>Z</kbd> or right-click: send the two nearest teammates there (hold <kbd>Shift</kbd> for all four) · <kbd>X</kbd> hold · <kbd>C</kbd> escort the bag carrier</li>
       <li><kbd>V</kbd> squad view · <kbd>M</kbd> sound · <kbd>Esc</kbd> menu</li></ul></div>
     <div><h3>Touch</h3><ul>
       <li>Left thumbstick moves · <b>Fire</b> shoots the nearest enemy in sight</li>
       <li>The big action button plants, defuses or picks up when it lights</li>
-      <li>Tap a coin in the roster to switch · Move, then tap the field or minimap to send the other four</li></ul></div>
+      <li>Tap a coin in the roster to switch · <b>Pass bag</b> hands it to the nearest teammate, or takes it from them</li>
+      <li><b>Move</b>, then tap the field or minimap to place the marks · <b>Send 2</b> sends the two nearest, <b>All 4</b> sends everyone, <b>Cancel</b> keeps the old orders</li></ul></div>
   </div>
-  <p class="muted">Attackers plant the bag at Site A or B. Defenders stop the plant or hold Defuse on a planted bag. Eliminated coins sit out the round.</p>
+  <p class="muted">The coin with the white arrow overhead is yours; the one wearing the bag has a gold ring. Painted arrows lead from the attack spawn to Site A (gold, water tower) and Site B (green, radio mast). Attackers plant the bag at Site A or B. Defenders stop the plant or hold Defuse on a planted bag. Eliminated coins sit out the round.</p>
   <div class="dialog-actions"><button class="btn primary" type="button" data-close>Got it</button></div>
 </dialog>
 
