@@ -436,14 +436,17 @@ function startRound(spec) {
   bag = { state: 'carried', carrier, pos: carrier.pos.clone(), droppedAt: 0, handTo: null };
   bot.site = rand() < .5 ? 'A' : 'B'; bot.switched = false; bot.think = 0;
   setViewBasis(round.attack === 0 ? 1 : -1);
-  camInit = false; me = null; setControlled(units.find((u) => u.side === 0 && u.i === (round.attack === 0 ? carrier.i : 0)), false);
+  const lead = round.attack === 0 && !contest && carrier.role.key === 'Runner'
+    ? attackers.find((u) => u.role.key === 'Entry' || u.role.key === 'Brawler') : null;
+  const openingCoin = round.attack === 0 ? lead ?? carrier : units.find((u) => u.side === 0 && u.i === 0);
+  camInit = false; me = null; setControlled(openingCoin, false);
   buildRoster(); paintUI(); $('#feed').replaceChildren();
   if (practice) feed(`Practice · Bot 1 plays ${names.opponent}'s five. Not shared, not scored.`, 'key');
   if (contest) feed(`Scored run ${contest.n} of ${contest.of} · same lineups and Bot 1 for everyone`, 'key');
   const sideText = round.attack === 0 ? 'You attack · plant the bag' : 'You defend · stop the plant';
   $('#round-label').textContent = (round.deciding ? 'Deciding round' : `Round ${round.n}`) + (practice ? ' · Practice' : contest ? ` · Scored run ${contest.n}/${contest.of}` : ''); $('#round-side').textContent = sideText;
   $('#clock').textContent = fmt(round.clock);
-  banner(round.deciding ? 'Deciding round' : `Round ${round.n}`, round.attack === 0 ? 'You attack' : 'You defend', spec.explain, '3');
+  banner(round.deciding ? 'Deciding round' : `Round ${round.n}`, round.attack === 0 ? 'You attack' : 'You defend', lead ? 'Lead the push. ' + T(carrier) + ' has the bag.' : spec.explain, '3');
   paused = false;
   incoming.length = 0; setPreview(null); moveArmed = false;
   // prompts show once per side: attack (move, fire, objective) and then defend (only the objective is new)
@@ -1301,7 +1304,9 @@ function paintCoach() {
     const html = `<li data-step="${cur[0]}"${cur[3] ? ' class="done"' : ''}><b>${cur[1]} <small>${n}/${steps.length}</small></b><span>${esc(cur[2])}</span></li>`;
     if (el.innerHTML !== html) el.innerHTML = html;
   }
-  const show = coach.on && round.phase !== 'prep' && round.phase !== 'over';
+  const attackLessonVisible = round.phase === 'live' && !isLearned('attack');
+  const show = coach.on && round.phase !== 'prep' && round.phase !== 'over'
+    && (coach.moved <= 2.5 || !attackLessonVisible);
   el.hidden = !show; document.body.classList.toggle('coaching', show);
 }
 /** One line under the bag status: the next useful thing to do. */
@@ -1341,7 +1346,7 @@ const you = { shots: 0, hits: 0, kills: 0, dmg: 0, plants: 0, defuses: 0 };
 const isLearned = (k) => localStorage.getItem(`bb:learned:${k}`) === '1';
 function learned(k) { if (!isLearned(k)) { localStorage.setItem(`bb:learned:${k}`, '1'); paintLearn(); } }
 function paintLearn() {
-  const el = $('#learn-attack'), show = !!round && round.phase === 'live' && me?.alive && !isLearned('attack') && !document.querySelector('dialog[open]');
+  const el = $('#learn-attack'), show = !!round && round.phase === 'live' && me?.alive && !isLearned('attack') && (!coach.on || coach.moved > 2.5) && !document.querySelector('dialog[open]');
   el.hidden = !show; document.body.classList.toggle('learning-attack', show);
   if (show) { const t = touchUI ? 'Tap <b>Attack</b> to hit the enemy in the red ring' : '<b>Attack</b>: click the arena or press <kbd>Space</kbd> · the red ring shows who you will hit'; if (el.innerHTML !== t) el.innerHTML = t;
     const btn = touchUI ? $('#fire') : $('#attack'), r = btn?.getBoundingClientRect();
