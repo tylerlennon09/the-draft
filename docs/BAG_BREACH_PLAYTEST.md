@@ -95,3 +95,53 @@ A far-site rotation delay for Bot 1 was tried and removed: 6 of 6 plants with it
 - With the lineup the UI draft produces (Bot 1 holding A with an Anchor and an Entry on the plant spot), a coordinated A push reaches the site together and trades about evenly; the plant completes about one time in three on desktop and was not completed on emulated touch. A human run decides whether that is the right difficulty.
 - Full Escort up A Long or through mid still loses to a strong lineup more often than the split push.
 - No real phone or cellular network was available; touch is Chromium emulation.
+
+## V2: live board, tier candles, HUD and cameras
+
+### What the playtests changed
+
+- **Lineup type matters more than tier.** QA speed ×3, A and B pushes, same scripted player:
+  - Mixed lineup (1 Red Sweep, Wick Runner, Wick Anchor, 2 Flush): planted 5/6, won 3/6.
+  - Role-blind high-cap lineup (2 Red Sweeps, 3 Flush, no Anchor): planted 0–1/6, won 0/6.
+  - Same high-cap lineup with candles turned off for both sides (`__bb.qa.noCandles()`): won 0/8.
+
+  So candles weren't the cause; a five with no Anchor and a Runner that outruns the squad loses. The draft's lineup
+  line lists the open roles while you pick.
+- **Red Sweep was too swingy.** In a normal-speed run, one bot Red Sweep caught four attackers bunched on A Long and
+  decided the round 12 s in. Changes:
+  - blast is now 60 at the centre and 30 at the rim (was 70/38);
+  - teammates step out of an enemy ring after 0.2–0.4 s (was 0.3–0.54 s).
+
+  The re-run with the same script planted and won the round 4v1.
+- **Touch candle button** hid its charge count ("Red Sweep left"); it now reads "Red Sweep / 1 left".
+
+### Full loop (Home → draft → Starting Five → R1 attack → R2 defend → final → Rematch)
+
+`fullloop.js` runs it with UI clicks and taps, using QA hooks only to teleport and to speed up the bot's plant.
+
+| | Desktop 1280×720 | 390×844 touch (emulated) | 360×740 touch (emulated) |
+| --- | --- | --- | --- |
+| Draft by UI, tier chips, pool label | pass | pass | pass |
+| Switch to Runner, take bag, plant A | pass | pass | pass |
+| Result + play summary | pass | pass | pass |
+| Side swap, defuse B | pass | pass | pass |
+| Final, Rematch to 0–0 | pass | pass | pass |
+| UI taps fire or order | none | none | none |
+
+Home: Play loads in under 100 ms and sits above the fold at 1280×720, 390×844 and 360×740. The replay plays only
+when it is on screen; with reduced motion it stays a still.
+
+Outage: with `BOARD_LIVE=0`, `/healthz` says fallback and rooms get the saved board, labelled "Saved board from
+2026-12-06… caps are not current".
+
+**Real phones:** none available in this session. Every touch result above is Chromium device emulation.
+
+### Cameras (same room, same push, normal speed)
+
+- **Close third-person** (default): your five, the bag and an enemy Red Sweep ring all fit in frame. Labels are
+  readable.
+- **High**: more of the site, but coins are smaller.
+- **First-person** (desktop only, K): fine for aiming. You lose sight of your other four and lean on the minimap,
+  and nearby crates fill the frame.
+
+Recommendation: keep close as the default, with high and first-person as options.

@@ -208,7 +208,7 @@ body.fp #c { cursor: none; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
   .bb-mini { width: 112px; height: 80px; }
   .bb-next { font-size: 12px; padding: 4px 10px; border-radius: 10px; }
-  body.touch .bb-dock .bb-candle { position: fixed; right: calc(max(14px, env(safe-area-inset-right)) + 112px); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 100px); width: 70px; height: 40px; padding: 0 6px; border-radius: 12px; justify-content: center; font-size: 11px; white-space: normal; line-height: 1.05; z-index: 3; }
+  body.touch .bb-dock .bb-candle { position: fixed; right: calc(max(14px, env(safe-area-inset-right)) + 112px); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 100px); width: 76px; min-height: 44px; height: auto; padding: 4px 6px; border-radius: 12px; justify-content: center; font-size: 11px; white-space: normal; line-height: 1.05; z-index: 3; }
   .bb-orders .order { flex: 0 1 auto; }
   #cam-toggle { display: none; }
 }
@@ -220,6 +220,6 @@ body.touch .bb-dock .bb-candle { position: fixed; right: calc(max(14px, env(safe
 body.touch .bb-dock .bb-candle { flex-direction: column; gap: 2px; }
 body.touch .bb-dock .bb-candle span { display: flex; flex-direction: column; align-items: center; }
 body.touch .bb-dock .bb-candle small { font-size: 10px; }
-body.touch .bb-dock .bb-candle small::first-letter { visibility: hidden; }
 .bb-dock .bb-orders { max-width: 390px; }
 @media (max-width: 1180px) and (min-width: 761px) { .bb-dock .bb-orders { max-width: 330px; } }
+body.touch .bb-dock .bb-candle .tier-dot { display: none; }

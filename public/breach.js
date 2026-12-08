@@ -1393,7 +1393,7 @@ function paintHud() {
   const nx = nextHint(); if ($('#next-line').textContent !== nx) $('#next-line').textContent = nx;
   line.hidden = !!nx && bag.state !== 'planted';
   paintCoach();
-  if (me) { const st = candleStatus(me.candle, me.loadout, me.loadout.name), cb = $('#candle'), [nm, ...rest] = st.text.split(' · '), html = `<i class="tier-dot ${me.loadout.tier}"></i><span><b>${esc(nm)}</b>${rest.length ? `<small> · ${esc(rest.join(' · '))}</small>` : ''}</span>${touchUI ? '' : ' <kbd>Q</kbd>'}`; if (cb.innerHTML !== html) cb.innerHTML = html; cb.classList.toggle('ready', st.ready); cb.disabled = !st.ready || !me.alive; cb.title = TIERS[me.loadout.tier].preview + ' ' + TIERS[me.loadout.tier].tradeoff; }
+  if (me) { const st = candleStatus(me.candle, me.loadout, me.loadout.name), cb = $('#candle'), [nm, ...rest] = st.text.split(' · '), html = `<i class="tier-dot ${me.loadout.tier}"></i><span><b>${esc(nm)}</b>${rest.length ? `<small>${touchUI ? '' : ' · '}${esc(rest.join(' · '))}</small>` : ''}</span>${touchUI ? '' : ' <kbd>Q</kbd>'}`; if (cb.innerHTML !== html) cb.innerHTML = html; cb.classList.toggle('ready', st.ready); cb.disabled = !st.ready || !me.alive; cb.title = TIERS[me.loadout.tier].preview + ' ' + TIERS[me.loadout.tier].tradeoff; }
   const ia = interactState(me); const act = $('#act'); act.textContent = ia.label; act.disabled = !ia.can; act.classList.toggle('ready', ia.can);
   paintUI();
 }
