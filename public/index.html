@@ -3,146 +3,238 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0420">
-<title>The Draft</title>
+<meta name="theme-color" content="#0d4f52">
+<title>Bag Breach · Draft five coins. Plant the bag.</title>
+<meta name="description" content="Draft five real meme coins, then lead the push in a quick 5 v 5 browser match: switch teammates, dodge the candles, plant the bag. Free, no wallet needed.">
+<!-- canonical and share card. The server fills __CANONICAL__ (PUBLIC_URL, else https://bagbreach.com) and __ORIGIN__ (the host the
+     page was asked for, so test links preview with their own image). Share image: public/media/share-card.jpg, 1200x630.
+     When the final artwork replaces it, raise ?v= here and in leaderboard.html so X and Discord fetch it again. -->
+<link rel="canonical" href="__CANONICAL__/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bag Breach">
+<meta property="og:title" content="Bag Breach · Draft five coins. Plant the bag.">
+<meta property="og:description" content="Draft five real meme coins and lead a 5 v 5 push in your browser. Free, no wallet needed.">
+<meta property="og:url" content="__CANONICAL__/">
+<meta property="og:image" content="__ORIGIN__/media/share-card.jpg?v=1">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Bag Breach: a squad of coin tokens pushes the bag toward Site A">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@BagBreach">
+<meta name="twitter:title" content="Bag Breach · Draft five coins. Plant the bag.">
+<meta name="twitter:description" content="Draft five real meme coins and lead a 5 v 5 push in your browser. Free, no wallet needed.">
+<meta name="twitter:image" content="__ORIGIN__/media/share-card.jpg?v=1">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/media/icon-180.png">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<div id="bg" aria-hidden="true"><i></i><i></i><i></i></div>
 
-<!-- Home -->
+<!-- Home: the arena is the page. Play is plain HTML and never waits for 3D or video. -->
 <div id="v-home" class="view" hidden>
-  <header class="home-nav home-wrap">
-    <a class="home-brand" href="#home"><span aria-hidden="true"></span>The Draft</a>
-    <nav aria-label="Main navigation">
-      <a href="#home">Home</a><a href="#coins">Coins</a><a href="#how-to-play">How to Play</a>
-    </nav>
-  </header>
-  <main class="home-wrap">
-    <section class="home-hero" id="home" aria-labelledby="home-title">
-      <div class="home-intro">
-        <h1 id="home-title">The Draft</h1>
-        <p class="home-lede">Draft five Pump.fun coins. Send your starting five into a solo 3D round.</p>
-        <form id="f-create" class="home-play">
-          <div class="home-actions">
-            <button class="btn primary" type="submit" value="solo" id="play-bot">Play vs Bot <span aria-hidden="true">↗</span></button>
-            <button class="btn" type="submit" value="room" id="create-room">Play a Friend</button>
-          </div>
-          <label class="home-name">Your name <input name="name" maxlength="18" placeholder="Optional" autocomplete="nickname"></label>
-        </form>
-        <div id="home-resume" class="home-resume" hidden></div>
+  <section class="hx" aria-labelledby="home-title">
+    <figure class="hx-bg" id="replay">
+      <img id="replay-still" src="/media/home-play.jpg" alt="Bag Breach in play: the Runner carries the bag up A Long toward the top of the screen with the squad behind it" width="1280" height="720" decoding="async" fetchpriority="high">
+      <video id="replay-video" muted playsinline loop preload="none" poster="/media/home-play.jpg" aria-label="Replay of one Bag Breach play: switch to the Runner, push A Long with the squad, plant the bag" hidden></video>
+    </figure>
+    <header class="hx-nav">
+      <!-- "Bag Breach" is a proposed name: change it here, in <title> and in the kicker below -->
+      <a class="home-brand" href="/"><span aria-hidden="true"></span>Bag Breach</a>
+      <nav aria-label="Main navigation"><a href="#how-to-play">How to play</a><a class="hx-chal" href="/leaderboard.html">24-hour challenge <small>practice</small></a><button type="button" class="linkish" id="home-history" hidden>Recent matches</button></nav>
+    </header>
+    <div class="hx-panel">
+      <p class="hx-kicker"><span class="hx-tag">Bag Breach</span> 5 v 5 · real Pump.fun coins · free</p>
+      <h1 id="home-title">Draft five coins. Plant the bag.</h1>
+      <p class="hx-lede">Pick five real meme coins. Lead the push, switch between teammates, and get your Runner to the site.</p>
+      <form id="f-create" class="hx-play">
+        <button class="btn primary hx-cta" type="submit" value="solo" id="play-bot">Play Bag Breach</button>
+        <div class="hx-alt">
+          <button class="btn" type="submit" value="room" id="create-room">Draft with a friend</button>
+          <button class="btn" type="button" id="open-setup" aria-haspopup="dialog">Add a coin by CA</button>
+        </div>
+      </form>
+      <p class="hx-setup" id="setup-note" hidden></p>
+      <p class="home-play-note" id="home-play-note">With a friend, you draft together. The arena is solo practice for each of you against Bot 1.</p>
+      <div id="home-resume" class="home-resume" hidden></div>
+    </div>
+    <!-- 24-hour challenge: real practice-event standings from /api/contest (home-challenge.js). Reading only: opening Home never enrolls anyone. -->
+    <aside class="hx-chal-panel" id="home-chal" aria-labelledby="hc-title">
+      <div class="hc-top">
+        <p class="hc-pill">Practice event · no live prizes</p>
+        <h2 id="hc-title">24-hour challenge</h2>
+        <p class="hc-clock" role="timer" aria-live="off"><small id="hc-clock-label">Time left</small><b id="hc-clock">–</b></p>
       </div>
-      <aside class="home-feature" aria-label="Draft board preview">
-        <div class="home-feature-head"><b>On the board</b><a href="#coins">All coins ↓</a></div>
-        <div id="home-featured" class="home-featured"></div>
-      </aside>
+      <table class="hc-table" id="hc-table" hidden>
+        <caption class="sr">Top five</caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col">Wins</th><th scope="col">Points</th></tr></thead>
+        <tbody id="hc-board"></tbody>
+      </table>
+      <p class="hc-state" id="hc-state" role="status" aria-live="polite">Loading standings…</p>
+      <p class="hc-me" id="hc-me" hidden></p>
+      <div class="hc-actions"><a class="btn hc-go" id="hc-go" href="/leaderboard.html#me">See the challenge</a><a class="hc-all" href="/leaderboard.html">Full standings</a></div>
+    </aside>
+    <ol class="hx-steps" id="replay-steps" aria-label="What happens in the replay">
+      <li data-t="0"><b>Carry</b> the bag with your Runner</li>
+      <li data-t="2.5"><b>Push</b> A Long with the squad behind you</li>
+      <li data-t="9.5"><b>Plant</b> on Site A while the squad holds</li>
+    </ol>
+    <button class="hx-pp" id="replay-toggle" type="button" aria-pressed="false" hidden>Pause replay</button>
+  </section>
+  <div class="hx-go" id="go" hidden role="status" aria-live="polite">
+    <div class="hx-slots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <p id="go-text">Opening your draft…</p>
+    <button class="btn" type="button" id="go-skip">Skip</button>
+  </div>
+  <main>
+
+    <section class="hv-roles" aria-labelledby="roles-title">
+      <div class="hv-head"><h2 id="roles-title">Role decides the job. Market cap decides the candle.</h2>
+        <p>The draft board is the latest Pump.fun coins, checked on Solana. The top four caps swing a Red Sweep; the cheapest six still carry the bag and hold the site.</p></div>
+      <div class="hv-role-grid">
+        <article class="hv-role"><span class="role r-Runner">Runner</span><h3>Gets the bag there</h3><p>Grabs a dropped bag first and runs it in. Fastest coin on the field, plants 35% faster.</p><p class="hv-candle"><i class="tier-dot wick"></i><b>Wick</b> quick candle that marks a defender for your squad</p></article>
+        <article class="hv-role"><span class="role r-Brawler">Brawler</span><h3>Wins the doorway</h3><p>Walks point ahead of the bag and takes the close fight. Most damage inside 5 m.</p><p class="hv-candle"><i class="tier-dot sweep"></i><b>Red Sweep</b> 3 m blast after a 1 s windup, two a round</p></article>
+        <article class="hv-role"><span class="role r-Anchor">Anchor</span><h3>Holds the door</h3><p>Holds the site entrance once the bag is down. Takes 40% less damage standing still, defuses 30% faster.</p><p class="hv-candle"><i class="tier-dot flush"></i><b>Flush</b> three-candle burst down the lane</p></article>
+        <article class="hv-role"><span class="role r-Marksman">Marksman</span><h3>Covers the long lane</h3><p>Hangs back on the lane and picks defenders from range. Heavy shots, accurate standing still.</p><p class="hv-candle"><i class="tier-dot flush"></i><b>Callouts</b> a long-lane pick shows on screen and in the recap</p></article>
+      </div>
     </section>
-    <section class="home-section" id="coins" aria-labelledby="coins-title">
-      <div class="home-section-head"><h2 id="coins-title">The board</h2><p id="home-board-status" role="status">Loading the draft board…</p></div>
-      <div class="home-board" id="home-board"></div>
-    </section>
-    <section class="home-section" id="how-to-play" aria-labelledby="rules-title">
-      <div class="home-section-head"><h2 id="rules-title">How to play</h2></div>
+
+    <section class="hv-how" id="how-to-play" aria-labelledby="rules-title">
+      <div class="hv-head"><h2 id="rules-title">How to play</h2></div>
       <ol class="home-rules">
-        <li><b>Draft your five</b><p>Play Bot 1 or send a private invite. Take turns picking from one shared board before the clock runs out.</p></li>
-        <li><b>Reveal the starting fives</b><p>See both lineups after the final pick. Private drafts finish at the reveal.</p></li>
-        <li><b>Run the Relay</b><p>In solo play, take your drafted five into the 3D round. Carry the Relay to a terminal and upload before time runs out.</p></li>
+        <li><b>Draft your five</b><p>Snake order against Bot 1, 25 seconds a pick. Each card shows its role, its tier and the red candle it brings. A five can hold two Red Sweeps.</p></li>
+        <li><b>Check the Starting Five</b><p>Both lineups lock after pick ten, with every coin's candle and its tradeoff.</p></li>
+        <li><b>Play Bag Breach</b><p>Attack first: switch between your five, send the squad and plant at Site A or B. Then swap sides and stop the breach. A split score plays one short deciding round.</p></li>
       </ol>
     </section>
   </main>
 </div>
 
 <!-- Join -->
-<section id="v-join" class="view" hidden>
-  <div class="home-card">
+<section id="v-join" class="view center" hidden>
+  <div class="card">
+    <a class="chip-btn back" href="/">← Home</a>
     <p class="kicker">You're invited</p>
-    <h1 class="wordmark">DRAFT<span>NIGHT</span></h1>
+    <h1 class="title">Draft Night</h1>
     <p class="lede" id="join-lede"></p>
     <form id="f-join" class="stack">
-      <label>Your name <input name="name" maxlength="18" placeholder="Challenger" autocomplete="nickname"></label>
+      <label>Your name <input name="name" maxlength="18" placeholder="Cupsey" autocomplete="nickname"></label>
       <button class="btn primary" type="submit">Take your seat</button>
     </form>
   </div>
 </section>
 
-<!-- Message (full room, errors) -->
-<section id="v-msg" class="view" hidden>
-  <div class="home-card">
+<!-- Message (missing room, full room, errors) -->
+<section id="v-msg" class="view center" hidden>
+  <div class="card">
+    <a class="chip-btn back" href="/">← Home</a>
     <p class="kicker" id="msg-kicker">Heads up</p>
     <h2 id="msg-title"></h2>
     <p class="lede" id="msg-body"></p>
-    <a class="btn" href="/">Start your own Draft Night</a>
+    <div class="row-actions"><a class="btn" href="/">Home</a><button class="btn primary" type="button" data-solo>Start a solo draft</button></div>
   </div>
 </section>
 
-<!-- Draft Night -->
-<section id="v-draft" class="view" hidden>
-  <div class="game-nav"><a href="/">← Home</a></div>
-  <header class="hud" id="hud">
-    <div class="hud-player p0" data-side="0"><span class="dot"></span><div><b class="nm"></b><small class="sub"></small></div></div>
-    <div class="hud-center">
-      <div class="clock" id="clock"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" class="track"/><circle cx="20" cy="20" r="17" class="ring" id="clock-ring"/></svg><span id="clock-num">40</span></div>
-      <div class="hud-status"><b id="hud-title">Draft Night</b><small id="hud-sub"></small></div>
-    </div>
-    <div class="hud-player p1" data-side="1"><div><b class="nm"></b><small class="sub"></small></div><span class="dot"></span></div>
+<!-- Draft: the front office -->
+<section id="v-draft" class="view fo" hidden>
+  <header class="fo-top">
+    <button class="chip-btn" id="fo-back" type="button">← Home</button>
+    <div class="fo-head"><b id="fo-title">Bag Breach draft</b><small id="fo-sub"></small></div>
+    <div class="fo-clock" id="clock" role="timer" aria-live="off"><b id="clock-num">–</b><small id="clock-label">per pick</small><i><span id="clock-bar"></span></i></div>
   </header>
+  <ol class="fo-order" id="order" aria-label="Snake order"></ol>
+  <p class="fo-note" id="fo-note" role="status" aria-live="polite"></p>
 
-  <div class="draft-grid">
-    <div class="left-col">
-      <div class="stage" id="stage">
-        <div class="camera cam-wide" id="camera">
-          <div class="backdrop">
-            <div class="truss"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-            <div class="led" id="led"><span class="led-k" id="led-k">LIVE</span><span class="led-t" id="led-t">DRAFT NIGHT</span><span class="led-s" id="led-s">Waiting for the room</span></div>
-            <div class="screens"><div class="scr s0" id="scr0"></div><div class="scr s1" id="scr1"></div></div>
-          </div>
-          <div class="beams"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="floor"></div>
-          <div class="podium"><div class="podium-coin" id="podium-coin"></div><div class="podium-base">ON THE CLOCK</div></div>
-          <div class="crowd"></div>
-        </div>
-        <div class="reveal" id="reveal" aria-live="polite"></div>
-        <div class="flash" id="flash"></div>
-        <div class="lobby-panel" id="lobby" hidden>
-          <p class="kicker">Room open</p>
-          <h3>Send this invite to your opponent</h3>
-          <div class="invite-row"><input id="invite-url" readonly><button class="btn primary" id="copy-invite" type="button">Copy</button></div>
-          <p class="muted">One seat left. Draft goes live the moment they join.</p>
-        </div>
+  <section class="lobby card" id="lobby" hidden aria-labelledby="lobby-title">
+    <p class="kicker">Room open</p>
+    <h2 id="lobby-title">Send this invite</h2>
+    <div class="invite-row"><input id="invite-url" readonly aria-label="Invite link"><button class="btn primary" id="copy-invite" type="button">Copy</button></div>
+    <p class="lobby-ca"><button class="btn" type="button" id="lobby-ca">Add a coin by CA</button> <span class="muted" id="lobby-ca-note">Optional. Both of you draft from the same board.</span></p>
+    <form class="lobby-name" id="f-name"><label>Your name <input id="lobby-name" name="name" maxlength="18" placeholder="Optional" autocomplete="nickname"></label><button class="btn" type="submit">Save</button></form>
+    <p class="muted">One seat left. The draft starts when they join: 40 seconds a pick, the latest Pump.fun board, held for the whole room. You draft together; the arena after is solo practice for each of you against Bot 1.</p>
+  </section>
+
+  <div class="fo-grid" id="fo-grid">
+    <section class="fo-board" aria-label="Draft board">
+      <div class="fo-tools">
+        <input type="search" id="q" placeholder="Search ticker or name" aria-label="Search coins" autocomplete="off">
+        <div class="fo-filter" id="filter" role="group" aria-label="Filter by role"></div>
       </div>
-      <div class="rails" id="rails"></div>
-    </div>
-    <div class="board-col">
-      <div class="board-head"><h3>The Board</h3><small id="pool-meta"></small></div>
-      <div class="board" id="board"></div>
-    </div>
+      <div class="fo-cards" id="board"></div>
+      <p class="fo-meta" id="pool-meta"></p>
+    </section>
+    <aside class="fo-side" aria-label="Lineups">
+      <section class="fo-detail" id="detail" aria-label="Selected coin"></section>
+      <section class="fo-lineup" id="lineup0"></section>
+      <section class="fo-lineup" id="lineup1"></section>
+    </aside>
   </div>
-  <div class="your-turn" id="your-turn" hidden>Your pick — choose a coin</div>
+  <div class="fo-strip" id="strip" aria-label="Your pick and your five"></div>
 
-  <div class="sheet" id="sheet" hidden>
-    <div class="sheet-card" role="dialog" aria-modal="true" aria-label="Coin details">
-      <div id="sheet-body"></div>
-      <div class="sheet-actions"><button class="btn" id="sheet-close" type="button">Back</button><button class="btn primary" id="sheet-pick" type="button">Draft</button></div>
-    </div>
-  </div>
+  <dialog class="sheet" id="sheet" aria-label="Coin details">
+    <button class="close-x" type="button" data-close aria-label="Close">×</button>
+    <div id="sheet-body"></div>
+    <div class="row-actions"><button class="btn" type="button" data-close>Close</button><button class="btn primary" id="sheet-pick" type="button">Draft</button></div>
+  </dialog>
+  <dialog class="sheet" id="leave-draft" aria-labelledby="leave-draft-title">
+    <button class="close-x" type="button" data-close aria-label="Close">×</button>
+    <h2 id="leave-draft-title">Leave the draft?</h2>
+    <p class="muted">The draft keeps running. If your clock runs out, the best coin left is drafted for you. Resume from Home in this tab.</p>
+    <div class="row-actions"><button class="btn" type="button" data-close>Stay</button><a class="btn primary" href="/">Go Home</a></div>
+  </dialog>
+</section>
 
-  <div class="fives" id="fives" hidden>
-    <div class="fives-inner">
-      <div class="game-nav"><a href="/">← Home</a></div>
-      <p class="kicker">Draft Night is complete</p>
-      <h2 class="fives-title">STARTING FIVES</h2>
-      <div class="fives-row r0" id="fives0"></div>
-      <div class="vs">VS</div>
-      <div class="fives-row r1" id="fives1"></div>
-      <button class="btn" id="skip-fives" type="button" hidden>Skip reveal</button>
-      <button class="btn primary big" id="play-3d" type="button" hidden>Play 3D Round →</button>
+<!-- Starting Five -->
+<section id="v-five" class="view fo five" hidden>
+  <header class="fo-top">
+    <button class="chip-btn" id="five-back" type="button">← Draft review</button>
+    <div class="fo-head"><b>Starting Five</b><small id="five-sub">Both lineups are locked</small></div>
+    <a class="chip-btn" href="/">Home</a>
+  </header>
+  <div class="five-teams" id="five-teams"></div>
+  <section class="five-roles" aria-labelledby="roles-title">
+    <h2 id="roles-title">The five roles</h2>
+    <div class="role-grid" id="role-grid"></div>
+  </section>
+  <div class="five-actions">
+    <p class="muted" id="five-note"></p>
+    <div class="five-auto" id="five-auto" role="status" aria-live="polite" hidden>
+      <p><b id="five-auto-text">Entering Bag Breach in 3</b></p>
+      <div class="five-auto-bar" aria-hidden="true"><i id="five-auto-bar"></i></div>
+      <button class="btn" id="five-stay" type="button">Stay to review lineups</button>
     </div>
+    <div class="row-actions"><button class="btn" id="five-review" type="button">Review draft</button><button class="btn primary big" id="enter" type="button">Enter Bag Breach</button></div>
   </div>
 </section>
 
-<div class="reveal-float" id="reveal-float" aria-live="polite"></div>
+<!-- Draft setup: add a coin by contract address. Before the clock runs; the room freezes it with the board. -->
+<dialog class="sheet ca-sheet" id="ca-sheet" aria-labelledby="ca-title">
+  <button class="close-x" type="button" data-close aria-label="Close">×</button>
+  <p class="kicker">Draft setup · optional</p>
+  <h2 id="ca-title">Add a coin by CA</h2>
+  <p class="muted" id="ca-lede">Paste a Solana token mint. It joins this draft's board only, up to 2 coins, and replaces the lowest-cap coins so the board stays at 16.</p>
+  <form id="f-ca" class="ca-form" autocomplete="off">
+    <label for="ca-input">Solana mint address</label>
+    <div class="ca-row"><input id="ca-input" name="mint" inputmode="text" spellcheck="false" placeholder="e.g. 7xKX…sAsU" maxlength="64" required><button class="btn" type="submit" id="ca-look">Look up</button></div>
+  </form>
+  <p class="ca-msg" id="ca-msg" role="status" aria-live="polite"></p>
+  <div class="ca-review" id="ca-review" hidden></div>
+  <h3 class="ca-list-title">In this draft <small id="ca-count">0 of 2</small></h3>
+  <ul class="ca-list" id="ca-list"></ul>
+  <p class="muted ca-fine">Looked up on DEX Screener by exact mint. Unknown cap is shown as unknown, never as zero, and FDV is never shown as market cap. Coins with no cap play as Wick (the low-cap tier). No wallet, no trading.</p>
+  <div class="row-actions"><button class="btn" type="button" data-close>Done</button><button class="btn primary" type="button" id="ca-play" hidden>Play with these coins</button></div>
+</dialog>
+
+<dialog class="sheet" id="home-history-d" aria-labelledby="hh-title">
+  <button class="close-x" type="button" data-close aria-label="Close">×</button>
+  <h2 id="hh-title">Recent matches</h2>
+  <p class="muted">Saved on this browser only.</p>
+  <ol class="history-list" id="hh-list"></ol>
+  <div class="row-actions"><button class="btn primary" type="button" data-close>Close</button></div>
+</dialog>
+
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="/app.js"></script>
+<script type="module" src="/home-challenge.js"></script>
 </body>
 </html>

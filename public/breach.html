@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#f6f4ee">
+<title>Bag Breach · Draft Night</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/breach.css">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }</script>
+</head>
+<body class="bb">
+<main class="bb-stage" id="stage">
+  <canvas id="c" aria-label="Bag Breach arena"></canvas>
+
+  <header class="bb-top">
+    <button class="chip-btn" id="back" type="button" aria-label="Back to Starting Five">← <span class="long">Starting Five</span><span class="short">Lineup</span></button>
+    <div class="bb-round"><b id="round-label">Bag Breach</b><small id="round-side"></small></div>
+    <div class="bb-clock" id="clock" role="timer" aria-live="off">1:30</div>
+    <div class="bb-score" id="score" aria-label="Score">You <b>0</b><i>–</i><b>0</b> Bot 1</div>
+    <div class="bb-tools">
+      <button class="chip-btn icon" id="view-toggle" type="button" title="Squad view (V)" aria-pressed="false">Map</button>
+      <button class="chip-btn icon bb-pause-btn" id="pause-open" type="button" title="Pause (Esc)" aria-label="Pause"><i aria-hidden="true"></i><span>Pause</span></button>
+    </div>
+  </header>
+
+  <div class="bb-objective" id="objective" role="status" aria-live="polite">
+    <span id="bag-line">Bag · ready</span>
+    <span class="bb-next" id="next-line"></span>
+    <div class="bb-progress" id="progress" hidden><i id="progress-bar"></i><span id="progress-text"></span></div>
+  </div>
+  <ol class="bb-feed" id="feed" aria-label="Round events"></ol>
+  <ol class="bb-coach" id="coach" aria-label="First round" hidden></ol>
+  <p class="bb-learn" id="learn-attack" hidden></p>
+  <div class="bb-hurt" id="hurt" aria-hidden="true"></div>
+  <div class="bb-crosshair" id="crosshair" aria-hidden="true"></div>
+  <div class="bb-incoming" id="incoming" aria-hidden="true"></div>
+
+  <canvas class="bb-mini" id="mini" width="170" height="240" aria-label="Minimap"></canvas>
+  <div class="bb-labels" id="labels" aria-hidden="true"></div>
+  <div class="bb-play" id="play" aria-live="polite" hidden></div>
+  <div class="bb-ko" id="ko" aria-live="polite" hidden><small id="ko-kicker">Takedown</small><b id="ko-text"></b></div>
+
+  <section class="bb-dock" aria-label="Your squad">
+    <div class="bb-me" id="me"></div>
+    <div class="bb-roster" id="roster" role="toolbar" aria-label="Switch coin (1–5)"></div>
+    <div class="bb-actions" role="group" aria-label="Your attacks">
+      <button class="chip-btn bb-attack" id="attack" type="button" title="Attack: click on the arena or press Space. Aim with the mouse."><span class="cd" aria-hidden="true"></span><span><b>Attack</b><small>Click · <kbd>Space</kbd></small></span></button>
+      <button class="chip-btn bb-candle" id="candle" type="button" disabled>Candle</button>
+      <span class="bb-why" id="attack-why" role="status" aria-live="polite"></span>
+    </div>
+    <div class="bb-orders" role="toolbar" aria-label="Orders for the other four">
+      <button class="chip-btn bb-regroup" id="regroup" type="button" title="Squad regroups on you, or on the bag carrier (C)">Regroup <kbd>C</kbd></button>
+      <button class="chip-btn" id="orders-toggle" type="button" aria-expanded="false" title="Orders for the other four (O)">Orders <kbd>O</kbd></button>
+      <button class="chip-btn order" data-order="move" type="button" title="Send the two nearest teammates to your aim point (Z) · Shift+Z sends all four">Move <kbd>Z</kbd></button>
+      <button class="chip-btn order" data-order="hold" type="button" title="Hold where they are (X)">Hold <kbd>X</kbd></button>
+      <button class="chip-btn order" data-order="escort" type="button" title="Follow the bag carrier (C)">Escort <span id="escort-who"></span></button>
+      <button class="chip-btn bag-btn" id="pass" type="button" hidden>Pass bag <kbd>F</kbd></button>
+      <button class="chip-btn" id="drop" type="button" title="Drop the bag (G)" hidden>Drop bag <kbd>G</kbd></button>
+    </div>
+  </section>
+
+  <div class="bb-touch" id="touch" hidden>
+    <div class="bb-stick" id="stick"><i id="stick-knob"></i></div>
+    <button class="bb-act" id="act" type="button">Plant</button>
+    <button class="bb-fire" id="fire" type="button"><span class="cd" aria-hidden="true"></span><b>Attack</b></button>
+  </div>
+
+  <div class="bb-confirm" id="move-confirm" role="group" aria-label="Confirm Move" hidden>
+    <span id="move-confirm-text">Send the other four to the marks?</span>
+    <button class="chip-btn" id="move-cancel" type="button">Cancel</button>
+    <button class="chip-btn" id="move-all" type="button">All 4</button>
+    <button class="btn primary" id="move-send" type="button">Send 2</button>
+  </div>
+
+  <div class="bb-banner" id="banner" hidden><p class="kicker" id="banner-kicker"></p><h2 id="banner-title"></h2><p id="banner-body"></p><b class="bb-count" id="banner-count"></b></div>
+</main>
+
+<dialog class="bb-dialog" id="help" aria-labelledby="help-title">
+  <button class="close-x" type="button" data-close aria-label="Close controls">×</button>
+  <h2 id="help-title">Controls</h2>
+  <div class="help-grid">
+    <div><h3>Desktop</h3><ul>
+      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move your coin</li>
+      <li><b>Attack</b>: <b>click</b> the arena or press <kbd>Space</kbd>. The mouse aims; the red ring shows who it will hit</li>
+      <li><kbd>E</kbd> hold to plant, defuse or pick up the bag · <kbd>F</kbd> pass it to the nearest teammate (or take it from them) · <kbd>G</kbd> drop it</li>
+      <li><kbd>Q</kbd> red candle: your coin's tier attack (Wick, Flush or Red Sweep) at the enemy nearest your aim</li>
+      <li><kbd>1</kbd>–<kbd>5</kbd> switch coin. If you carry the bag and the new coin is within 4.5 m in sight, the bag goes with you; farther away, the carrier brings it</li>
+      <li><kbd>C</kbd> <b>Regroup</b>: the other four follow you (or the bag carrier) · <kbd>Z</kbd> or right-click: send the two nearest there (<kbd>Shift</kbd> for all four) · <kbd>X</kbd> hold</li>
+      <li><kbd>O</kbd> show or hide the order buttons (the keys always work)</li>
+      <li><kbd>Esc</kbd> or <b>Pause</b>: stops the round, with settings and controls · <kbd>V</kbd> squad view · <kbd>K</kbd> camera · <kbd>M</kbd> sound</li></ul></div>
+    <div><h3>Touch</h3><ul>
+      <li>Left thumbstick moves · <b>Attack</b> hits the nearest enemy in sight (the red ring shows who)</li>
+      <li><b>Candle</b> fires your coin's tier attack at the nearest enemy in sight</li>
+      <li>The big action button plants, defuses or picks up when it lights</li>
+      <li>Tap a coin in the roster to switch (the bag goes with you within 4.5 m) · <b>Pass bag</b> hands it to the nearest teammate, or takes it from them</li>
+      <li><b>Regroup</b> pulls the other four to you · <b>Pause</b> stops the round · <b>Orders</b> shows Move, Hold and Escort · <b>Move</b>, then tap the field or minimap to place the marks · <b>Send 2</b> sends the two nearest, <b>All 4</b> sends everyone, <b>Cancel</b> keeps the old orders</li></ul></div>
+  </div>
+  <p class="muted">The coin with the white arrow overhead is yours; the one wearing the bag has a gold ring. Painted arrows lead from the attack spawn to Site A (gold, water tower) and Site B (green, radio mast). Attackers plant the bag at Site A or B. Defenders stop the plant or hold Defuse on a planted bag. Eliminated coins sit out the round.</p>
+  <div class="dialog-actions"><button class="btn primary" type="button" data-close>Got it</button></div>
+</dialog>
+
+<dialog class="bb-dialog" id="leave" aria-labelledby="leave-title">
+  <button class="close-x" type="button" data-close aria-label="Close">×</button>
+  <h2 id="leave-title">Leave this round?</h2>
+  <p>This match is not saved. Your Starting Five and the draft stay as they are.</p>
+  <div class="dialog-actions"><button class="btn" type="button" data-close>Keep playing</button><button class="btn primary" type="button" id="leave-go">Leave round</button></div>
+</dialog>
+
+<dialog class="bb-dialog bb-pause" id="pause" aria-labelledby="pause-title">
+  <h2 id="pause-title">Paused</h2>
+  <p class="muted" id="pause-sub">The round clock is stopped.</p>
+  <div class="pause-grid">
+    <section aria-labelledby="pause-coin-title"><h3 id="pause-coin-title">Current coin</h3><div class="pause-coin" id="pause-coin"></div></section>
+    <section aria-labelledby="pause-set-title"><h3 id="pause-set-title">Settings</h3>
+      <label class="switch"><input type="checkbox" id="set-sound"> <span>Sound</span></label>
+      <label class="switch"><input type="checkbox" id="set-fx"> <span>Reduced effects</span></label>
+      <div class="seg" role="group" aria-label="Camera" id="set-cam"></div>
+    </section>
+  </div>
+  <div class="dialog-actions pause-actions">
+    <button class="btn" type="button" id="pause-controls">Controls</button>
+    <button class="btn" type="button" id="pause-history">Match history</button>
+    <button class="btn" type="button" id="pause-leave">Back to Starting Five</button>
+    <button class="btn primary" type="button" id="pause-resume">Resume</button>
+  </div>
+</dialog>
+
+<dialog class="bb-dialog bb-history" id="history" aria-labelledby="history-title">
+  <button class="close-x" type="button" data-close aria-label="Close">×</button>
+  <h2 id="history-title">Match history</h2>
+  <p class="muted">Your last matches on this browser. Nothing here is sent anywhere.</p>
+  <ol class="history-list" id="history-list"></ol>
+  <div class="dialog-actions"><button class="btn" type="button" id="history-clear">Clear history</button><button class="btn primary" type="button" data-close>Close</button></div>
+</dialog>
+
+<dialog class="bb-dialog bb-result" id="result" aria-labelledby="result-title">
+  <p class="kicker" id="result-kicker"></p>
+  <h2 id="result-title"></h2>
+  <p class="result-score" id="result-score"></p>
+  <p class="result-why" id="result-why"></p>
+  <div class="result-mvp" id="result-mvp" hidden></div>
+  <p class="result-play" id="result-play"></p>
+  <div class="result-plays" id="result-plays" hidden></div>
+  <table class="result-table" id="result-table" hidden><thead><tr><th scope="col">Your five</th><th scope="col">Takedowns</th><th scope="col">Damage</th><th scope="col">Bag</th><th scope="col">Plays</th></tr></thead><tbody></tbody></table>
+  <ol class="result-rounds" id="result-rounds"></ol>
+  <div class="result-contest" id="result-contest" hidden></div>
+  <div class="dialog-actions" id="result-actions"></div>
+</dialog>
+
+<dialog class="bb-dialog" id="missing" aria-labelledby="missing-title">
+  <h2 id="missing-title">No squad to play</h2>
+  <p id="missing-body"></p>
+  <div class="dialog-actions"><a class="btn" href="/">Home</a><button class="btn primary" id="missing-solo" type="button">Start a solo draft</button></div>
+</dialog>
+
+<dialog class="bb-dialog" id="load-fail" aria-labelledby="load-fail-title">
+  <h2 id="load-fail-title">The arena didn't load</h2>
+  <p id="load-fail-body">The 3D engine couldn't start. Check the connection and reload, or go back to your lineup.</p>
+  <div class="dialog-actions"><a class="btn" id="load-fail-back" href="/">Back to lineup</a><button class="btn primary" id="load-fail-reload" type="button">Reload</button></div>
+</dialog>
+<script>
+// Runs even when the 3D module can't: a CDN that won't serve three.js, a browser without WebGL, or a very slow first load.
+(() => {
+  const room = new URLSearchParams(location.search).get('room');
+  const d = document.getElementById('load-fail');
+  document.getElementById('load-fail-back').href = room ? '/r/' + encodeURIComponent(room) : '/';
+  document.getElementById('load-fail-reload').onclick = () => location.reload();
+  const show = (title, body) => {
+    if (window.__bbReady) return;
+    document.getElementById('load-fail-title').textContent = title; document.getElementById('load-fail-body').textContent = body;
+    if (!d.open) d.showModal();
+  };
+  const broke = () => show("The arena didn't load", "The 3D engine couldn't start on this browser or connection. Reload to try again, or go back to your lineup.");
+  addEventListener('error', (e) => { if (!window.__bbReady && (e.target?.tagName === 'SCRIPT' || /WebGL|three|import/i.test(e.message || ''))) broke(); }, true);
+  window.__bbLoadFailed = broke;
+  setTimeout(() => show('Still loading the arena', 'This is taking longer than usual. Keep waiting, reload, or go back to your lineup.'), 20000);
+  window.__bbLoaded = () => { window.__bbReady = true; if (d.open) d.close(); };
+})();
+</script>
+<script type="module" src="/breach.js" onerror="window.__bbLoadFailed && __bbLoadFailed()"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# Make the draft matter in the playable match
+
+Start from PR #12. Implement changes directly in the existing Home → draft → arena → recap flow. Read the visual reset at origin/codex/bag-breach-visual-reset:docs/BAG_BREACH_VISUAL_RESET.md for the outstanding homepage and vertical-camera changes.
+
+1. Keep manual movement, switching, and autonomous teammates. Make the five picks matter through their default behavior. Give each role one readable contribution using existing AI and mechanics: Runner moves the bag when appropriate; Anchor holds the secured entrance; Brawler leads close fights; Marksman covers long sightlines. Keep sensible fallback behavior for duplicates and missing roles. Keep explicit orders and legal bag transfers working. Avoid another mandatory setup screen.
+2. Make those contributions visible in play and the recap, using actual events. Show a short callout when a teammate stops a defender threatening the carrier or covers a completed plant. Show who did it and why it helped. Avoid announcing a route is safe without evidence. On the draft screen explain the in-match role in one concrete line.
+3. Apply the visual reset: real arena-led Home with saturated color, camera aimed up the screen with more forward vision, and a secondary practice challenge without placeholder prize amounts. Keep the working friend draft and CA flow.
+4. Play full matches with two different lineups in the real web build and fix the parts that make those lineups feel interchangeable. Test desktop and touch movement after camera rotation, side swap, role behavior, bag transfers, orders, and recap against actual match events. Run the test suite.
+5. Return a PR, exact-build root preview and short comparison clips. Keep existing links running and leave production merge/deploy for review. This pass has no prize funding, token gating, or spending.

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d4f52">
+<title>24-hour challenge (practice) · Bag Breach</title>
+<meta name="description" content="The Bag Breach 24-hour challenge: same seeded match for everyone, five scored runs, free entry. Every result is replayed on the server.">
+<link rel="canonical" href="__CANONICAL__/leaderboard.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bag Breach">
+<meta property="og:title" content="Bag Breach · 24-hour challenge">
+<meta property="og:description" content="Same seeded match for everyone, five scored runs, free entry. Every result is replayed on the server.">
+<meta property="og:url" content="__CANONICAL__/leaderboard.html">
+<meta property="og:image" content="__ORIGIN__/media/share-card.jpg?v=1">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Bag Breach: a squad of coin tokens pushes the bag toward Site A">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@BagBreach">
+<meta name="twitter:image" content="__ORIGIN__/media/share-card.jpg?v=1">
+<link rel="apple-touch-icon" href="/media/icon-180.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/leaderboard.css">
+</head>
+<body class="lb">
+<header class="lb-nav">
+  <a class="home-brand" href="/"><span aria-hidden="true"></span>Bag Breach</a>
+  <nav aria-label="Main navigation"><a href="/">Play</a><a href="#rules">Rules</a></nav>
+</header>
+
+<main class="lb-wrap">
+  <section class="lb-hero" aria-labelledby="lb-title">
+    <div class="lb-title">
+      <p class="lb-status" id="status-pill">Practice event · no live prizes</p>
+      <h1 id="lb-title">24-hour challenge</h1>
+      <p class="lb-lede">Same lineups, same seeded Bot 1, same number of scored runs for everyone. Most wins tops the board.</p>
+    </div>
+    <div class="lb-clock" id="clock" role="timer" aria-live="off">
+      <small id="clock-label">Time left</small>
+      <b id="clock-time">–</b>
+      <span id="clock-sub"></span>
+    </div>
+  </section>
+
+  <section class="lb-me" id="me" aria-labelledby="me-title">
+    <h2 id="me-title" class="sr">You</h2>
+    <form id="f-join" class="lb-join" hidden>
+      <label for="join-name">Name on the board</label>
+      <div class="lb-row"><input id="join-name" maxlength="20" autocomplete="nickname" placeholder="Your name" required><button class="btn primary" type="submit">Join free</button></div>
+      <p class="muted">Free. No wallet, purchase or token is needed. Your entry is kept in this browser.</p>
+    </form>
+    <div id="me-body" hidden></div>
+    <p class="lb-msg" id="me-msg" role="status" aria-live="polite"></p>
+  </section>
+
+<section class="lb-board" aria-labelledby="board-title">
+    <h2 id="board-title">Standings <small id="board-state"></small></h2>
+    <div class="lb-table-wrap">
+      <table class="lb-table">
+        <thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col">Wins</th><th scope="col">Points</th><th scope="col">Best run</th><th scope="col">Runs</th></tr></thead>
+        <tbody id="board"></tbody>
+      </table>
+    </div>
+    <p class="muted" id="board-empty" hidden>No scored runs yet. Be first.</p>
+  </section>
+
+  <section class="lb-lineups" aria-labelledby="lineups-title">
+    <h2 id="lineups-title">The challenge</h2>
+    <p class="muted" id="seed-line"></p>
+    <div class="lb-fives" id="fives"></div>
+  </section>
+
+  <section class="lb-rules" id="rules" aria-labelledby="rules-title">
+    <h2 id="rules-title">Rules</h2>
+    <ul id="rule-lines"></ul>
+    <h3>Scoring for each run</h3>
+    <ul id="scoring"></ul>
+    <h3>Ranking and tiebreak</h3>
+    <ol id="ranking"></ol>
+    <h3>How results are checked</h3>
+    <p class="muted">Your browser sends the inputs you played (moves, attacks, switches, orders), not a score. The server replays them through the same match with the same seed and scores what it gets. A run whose replay disagrees with your browser, inputs that look scripted, or the same inputs on two entries go to the organizer before the standings are final.</p>
+    <h3>Prizes</h3>
+    <div id="prizes"><p class="lb-sim" id="sim">This is a practice event with no live prizes. Standings never mean a payout. A prized event is announced here with its funded pool, its eligibility rules and its payout schedule before it opens.</p></div>
+    <p class="muted" id="rules-version"></p>
+  </section>
+</main>
+
+<script type="module" src="/leaderboard.js"></script>
+</body>
+</html>

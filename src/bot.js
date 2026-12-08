@@ -3,6 +3,8 @@
 // It never reads the human's hidden commitment, so its move is the same whatever the human locked.
 import { LOCATIONS, STANCES } from './pool.js';
 import { resolveExchange, holds } from './match.js';
+import { arenaRole } from '../public/roles.js';
+import { canDraftTier } from '../public/tiers.js';
 
 export const BOT = Object.freeze({
   name: 'Bot 1',
@@ -10,11 +12,23 @@ export const BOT = Object.freeze({
   commitDelayMs: 2_500, // after an exchange opens, so the human sees "Bot 1 is choosing…"
 });
 
-/** Draft: best available by rank, with a little noise so drafts vary. */
+/**
+ * Draft: best available by rank with a little noise, steered toward a Bag Breach squad:
+ * a repeated arena role costs rank, and the last picks look for a Marksman and an Anchor if missing.
+ */
 export function botPick(room, rng = Math.random) {
   const taken = new Set(room.picks.map((p) => p.cardId));
-  const open = room.pool.cards.filter((c) => !taken.has(c.id));
-  return open.map((c) => ({ c, s: c.rank + rng() * 4 })).sort((a, b) => a.s - b.s)[0].c.id;
+  const side = room.seats.findIndex((x) => x?.bot);
+  const held = room.picks.filter((p) => p.side === side).map((p) => room.pool.cards.find((c) => c.id === p.cardId).tier);
+  const open = room.pool.cards.filter((c) => !taken.has(c.id) && canDraftTier(held, c.tier));
+  const have = room.picks.filter((p) => p.side === side).map((p) => arenaRole(room.pool.cards.find((c) => c.id === p.cardId).role).key);
+  const late = have.length >= 3;
+  const cost = (c) => {
+    const k = arenaRole(c.role).key, dup = have.filter((h) => h === k).length;
+    const need = late && (k === 'Marksman' || k === 'Anchor') && !have.includes(k) ? -3 : 0;
+    return c.rank + dup * 3.5 + need + rng() * 4;
+  };
+  return open.map((c) => ({ c, s: cost(c) })).sort((a, b) => a.s - b.s)[0].c.id;
 }
 
 const score = (control, side) => holds(control, side) - holds(control, 1 - side);
