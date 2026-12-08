@@ -84,11 +84,30 @@ Footage, all in `docs/release/`:
 
 The two builds drew different coins because the pool is random per room, but the roles picked and the path driven are the same.
 
-## 4. Launch materials (drafts, nothing bought or posted)
+## 4. bagbreach.com
+
+**Canonical URL.** `<link rel="canonical">` and `og:url` are `https://bagbreach.com/` (and `/leaderboard.html`). The
+server writes them from `PUBLIC_URL`, which defaults to `https://bagbreach.com`. The share image URL uses the host the page
+was asked for, so the onrender URL and every test link still preview with their own copy. `twitter:site` is `@BagBreach`.
+
+**Share image slot.**
+- File: `public/media/share-card.jpg`. It replaces the current homepage capture.
+- Size: **1200 × 630 px** (1.91:1), JPEG, sRGB, under 1 MB (X's limit is 5 MB).
+- Keep logos and text inside the centre 1080 × 560: X and Discord crop the edges a little, and some clients show it at 2:1.
+- After replacing it, raise `?v=1` to `?v=2` in `public/index.html` and `public/leaderboard.html`, so X and Discord fetch it again.
+- To use PNG instead, rename the file to `share-card.png` and update the four image tags and `og:image:type`.
+- Touch icon: `public/media/icon-180.png` (180 × 180). Favicon: `public/favicon.svg`.
+
+**Production host.** Render web service `draft-night` (`render.yaml`): Oregon, Node, health check `/healthz`
+(it reports the deployed commit), auto-deploys from `main`. DNS for the apex is an A record to `216.24.57.1` (or
+ALIAS/ANAME to the onrender host), and `www` is a CNAME to the onrender host. Remove any AAAA records. Render issues TLS and
+redirects `www` to the apex. The onrender URL keeps working.
+
+## 5. Launch materials (drafts, nothing bought or posted)
 
 **Permanent URL.**
 
-- Domain: `bagbreach.gg`. Short, game-flavoured, reads well on X. Fallbacks: `bagbreach.xyz` (cheap) or `playbagbreach.com`. Availability was not checked.
+- Domain: `bagbreach.com` (registered by Socio).
 - Typical registrar list prices, to confirm at checkout:
 
 | TLD | Price |
@@ -129,12 +148,12 @@ The two builds drew different coins because the pool is random per room, but the
 
 Neither post includes a contract address, a buy link or a price claim.
 
-## 5. Where everything is
+## 6. Where everything is
 
 - PR: this branch, `claude/bag-breach-release`, into `codex/bag-breach-release-handoff`.
 - Exact-build preview: a cloudflared quick tunnel to this commit, practice mode. Its URL is temporary and changes if the tunnel restarts.
 
-## 6. Still blocking a prized launch
+## 7. Still blocking a prized launch
 
 1. **Socio's approvals:**
    - fund the 2.45 SOL pool plus fees in an organizer wallet;

@@ -3,7 +3,11 @@
 Free entry, one seeded challenge, five scored runs, results worked out by the server. Read with
 docs/BAG_BREACH_RELEASE_HANDOFF.md (the brief) and docs/BAG_BREACH_RELEASE.md (what shipped and what is still open).
 
-**Status: practice event.** Prizes stay hidden from players and every ledger row is a test row until Socio funds the
+**Not scheduled unless configured.** A server without `CONTEST_START` (and not a preview) shows the challenge as
+"not scheduled": rules only, no entries, no standings, nothing written to disk. That is the production state until
+Socio schedules an event and production has a persistent disk.
+
+**Status when scheduled: practice event.** Prizes stay hidden from players and every ledger row is a test row until Socio funds the
 pool, approves these rules and sets `CONTEST_PRIZES_APPROVED=1` on the production server. A preview server
 (`CONTEST_PREVIEW=1`) is always a practice event, whatever else is set. Nothing in the app sends funds.
 
@@ -117,14 +121,14 @@ a deploy or restart there wipes `DATA_DIR`. A prized event needs a persistent di
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CONTEST_START` | top of the current hour | event start, ISO UTC |
+| `CONTEST_START` | unset: no event (preview: top of the current hour) | event start, ISO UTC. Set it to schedule the challenge |
 | `CONTEST_HOURS` | 24 | event length |
 | `CONTEST_ATTEMPTS` | 5 | scored runs per entrant |
 | `CONTEST_ADMIN_KEY` | unset | organizer key; unset turns organizer routes off (404) |
 | `CONTEST_PRIZES_APPROVED` | unset | `1` shows the SOL schedule and makes ledger rows real. Ignored in preview |
 | `CONTEST_PREVIEW` | unset | `1`: practice only, test entrants, simulated closeout, test wallets and signatures |
 | `DATA_DIR` | `./data` | where the event and run logs are stored |
-| `PUBLIC_URL` | unset | permanent origin for share-card links (for example `https://bagbreach.gg`) |
+| `PUBLIC_URL` | `https://bagbreach.com` | canonical origin for `<link rel=canonical>` and `og:url` |
 
 ## Draft rules for legal review (not legal advice)
 
