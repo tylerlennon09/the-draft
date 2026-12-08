@@ -349,7 +349,8 @@ function roundOver({ last, next, won }) {
   $('#result-play').textContent = last.summary || (decisive ? `${match.over ? 'Deciding play' : 'Key play'}: ${decisive}` : '');
   const shown = match.over ? match.rounds.flatMap((r) => r.plays ?? []) : last.plays;
   $('#result-plays').hidden = !shown.length;
-  $('#result-plays').innerHTML = shown.length ? `<h3>${match.over ? 'Plays that counted' : 'Plays this round'}</h3><ol>${shown.slice(-8).map((p) => `<li><b>${esc(p.title)}</b> <span>${esc(p.text)}</span>${match.over ? ` <small>R${p.n}</small>` : ''}</li>`).join('')}</ol>` : '';
+  const grouped = []; for (const p of shown) { const g = grouped.find((x) => x.title === p.title && x.n === p.n); if (g) g.more++; else grouped.push({ ...p, more: 0 }); }
+  $('#result-plays').innerHTML = shown.length ? `<h3>${match.over ? 'Plays that counted' : 'Plays this round'}</h3><ol>${grouped.slice(-6).map((p) => `<li><b>${esc(p.title)}${p.more ? ` ×${p.more + 1}` : ''}</b> <span>${esc(p.text)}${p.more ? ` <small>+${p.more} more like it</small>` : ''}</span>${match.over ? ` <small>R${p.n}</small>` : ''}</li>`).join('')}</ol>` : '';
   $('#result-rounds').innerHTML = match.rounds.map((r) => `<li class="${r.winner === 0 ? 'won' : 'lost'}"><b>${r.deciding ? 'Deciding round' : `Round ${r.n}`}</b> · ${r.attack === 0 ? 'you attacked' : 'you defended'} · ${r.winner === 0 ? 'won' : 'lost'} · ${esc(r.why)} <small>${r.survivors[0]} of yours and ${r.survivors[1]} of Bot 1's left standing</small></li>`).join('');
   document.querySelectorAll('#result [data-temp]').forEach((x) => x.remove());
   const mvpBox = $('#result-mvp'), table = $('#result-table');
@@ -472,7 +473,16 @@ function telegraphMesh(r) {
   const fill = new THREE.Mesh(new THREE.CircleGeometry(r, 56), new THREE.MeshBasicMaterial({ color: CANDLE, side: THREE.DoubleSide, transparent: true, opacity: .16, depthWrite: false }));
   ring.rotation.x = fill.rotation.x = -Math.PI / 2; ring.position.y = .07; fill.position.y = .06; g.add(fill, ring); g.userData.fill = fill; return g;
 }
-function clearTelegraph(u) { if (!u.telegraph) return; scene.remove(u.telegraph); u.telegraph.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); u.telegraph = null; }
+// seconds until a Red Sweep lands, on the ring itself; it says MOVE when the coin you control is inside
+function teleLabel(u) {
+  if (!u.teleLabel) { u.teleLabel = document.createElement('span'); u.teleLabel.className = 'bb-tele'; $('#labels').append(u.teleLabel); }
+  const v = V(u.candleAim, .3).project(camera), el = u.teleLabel;
+  el.hidden = v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1; if (el.hidden) return;
+  el.style.left = `${(v.x * .5 + .5) * canvas.clientWidth}px`; el.style.top = `${(-v.y * .5 + .5) * canvas.clientHeight}px`;
+  const inside = !!me?.alive && me.pos.distanceTo(u.candleAim) < u.loadout.radius;
+  el.textContent = `${inside ? 'Move · ' : ''}${Math.max(0, u.candle.t).toFixed(1)} s`; el.classList.toggle('in', inside);
+}
+function clearTelegraph(u) { u.teleLabel?.remove(); u.teleLabel = null; if (!u.telegraph) return; scene.remove(u.telegraph); u.telegraph.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); u.telegraph = null; }
 
 // ======================= WHAT THE ARENA SHOWS =======================
 // The simulation calls these as things happen. They draw, play sounds and write the feed; none of them feeds back into it.
@@ -607,13 +617,13 @@ function learned(k) { if (!isLearned(k)) { localStorage.setItem(`bb:learned:${k}
 function paintLearn() {
   const el = $('#learn-attack'), show = !!round && round.phase === 'live' && me?.alive && !isLearned('attack') && (!coach.on || coach.moved > 2.5) && !document.querySelector('dialog[open]');
   el.hidden = !show; document.body.classList.toggle('learning-attack', show);
-  if (show) { const t = touchUI ? 'Tap <b>Attack</b> to hit the enemy in the red ring' : '<b>Attack</b>: click the arena or press <kbd>Space</kbd> · the red ring shows who you will hit'; if (el.innerHTML !== t) el.innerHTML = t;
+  if (show) { const t = touchUI ? 'Tap <b>Attack</b> to hit the enemy in the red ring' : '<b>Attack</b>: click the arena or press <b>Space</b>. The red ring shows who you will hit.'; if (el.innerHTML !== t) el.innerHTML = t;
     const btn = touchUI ? $('#fire') : $('#attack'), r = btn?.getBoundingClientRect();
     if (r?.width) { el.style.left = `${Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, r.left + r.width / 2 - el.offsetWidth / 2))}px`; el.style.right = 'auto'; el.style.bottom = `${innerHeight - r.top + 12}px`; el.style.setProperty('--tip', `${r.left + r.width / 2 - parseFloat(el.style.left) - 8}px`); }
   }
 }
 let whyUntil = 0;
-function attackWhy(text) { const el = $('#attack-why'); el.textContent = text; whyUntil = text ? performance.now() + 1600 : 0; el.classList.toggle('on', !!text); }
+function attackWhy(text) { const el = $('#attack-why'); el.textContent = text; whyUntil = text ? performance.now() + 1600 : 0; el.classList.toggle('on', !!text); document.body.classList.toggle('why-on', !!text); }
 function paintAttack() {
   if (!me) return;
   const ready = me.alive && me.cd <= 0 && !me.acting && me.candle.phase === 'ready' && round?.phase !== 'prep';
@@ -831,7 +841,7 @@ function drawUnits(dt) {
     const winding = u.alive && u.candle.phase === 'windup' && u.loadout.kind === 'sweep' && u.candleAim;
     if (winding && !u.telegraph) { u.telegraph = telegraphMesh(u.loadout.radius); u.telegraph.position.set(u.candleAim.x, 0, u.candleAim.z); scene.add(u.telegraph); }
     if (!winding && u.telegraph) clearTelegraph(u);
-    if (u.telegraph) { const p = 1 - u.candle.t / u.loadout.windup; u.telegraph.userData.fill.material.opacity = .12 + p * .3; u.telegraph.userData.fill.scale.setScalar(Math.max(.05, p)); }
+    if (u.telegraph) { const p = 1 - u.candle.t / u.loadout.windup; u.telegraph.userData.fill.material.opacity = .12 + p * .3; u.telegraph.userData.fill.scale.setScalar(Math.max(.05, p)); teleLabel(u); }
     const visible = u.side === 0 || !u.alive || now - u.seenAt < .35 || mode === 'debug';
     const fpv = camMode === 'first' && mode === 'follow' && me?.alive;
     u.g.visible = visible && !(fpv && (u === me || (u.side === 0 && u.pos.distanceTo(me.pos) < 2.2)));

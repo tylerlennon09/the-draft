@@ -153,10 +153,18 @@ const server = http.createServer(async (req, res) => {
     const data = await readFile(file).catch(() => null);
     if (!data) return send(res, 404, { error: 'not_found' });
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
-    res.end(data);
+    res.end(extname(file) === '.html' ? withOrigin(data, req) : data);
   } catch (e) {
     if (e instanceof GameError || e?.name === 'ContestError' || e?.name === 'CustomError') return send(res, e.status, { error: e.code, message: e.message });
     console.error(e); send(res, 500, { error: 'server', message: 'Something broke on the server.' });
   }
 });
+// share-card URLs must be absolute: PUBLIC_URL when set (the permanent domain), otherwise the host this page was asked for
+function withOrigin(data, req) {
+  const s = data.toString('utf8'); if (!s.includes('__ORIGIN__')) return data;
+  const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim();
+  const safe = /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? host : 'localhost';
+  const proto = String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'http' || /^(localhost|127\.)/.test(safe) ? 'http' : 'https';
+  return s.replaceAll('__ORIGIN__', (process.env.PUBLIC_URL || `${proto}://${safe}`).replace(/\/$/, ''));
+}
 server.listen(PORT, () => console.log(`Draft Night preview on http://localhost:${PORT}`));

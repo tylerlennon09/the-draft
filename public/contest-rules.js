@@ -46,7 +46,8 @@ export const RULE_LINES = [
   'Runs must finish before the cutoff. A run still open at the cutoff does not count.',
   'Practice in a normal draft any time. Practice never touches the leaderboard.',
   'At the cutoff the standings freeze. The organizer reviews flagged results (runs the replay disagreed with, inputs that look scripted, the same inputs on two entries) before confirming the final standings.',
-  'One entry per person. An entry is a display name and a token kept in this browser; the organizer may disqualify duplicate or shared entries.',
+  'One entry per person. An entry is a display name and a token kept in this browser; the organizer may disqualify duplicate or shared entries. Each wallet can collect one award.',
+  'To place you need at least one won run. Places nobody qualifies for stay empty.',
   'This is a practice event with no live prizes.',
 ];
 
