@@ -15,7 +15,7 @@ export const TIERS = Object.freeze({
     id: 'sweep', name: 'Red Sweep', label: 'Top cap', short: 'Heavy blast, 2 charges',
     preview: 'Winds up for 1 s, then slams a 3 m blast where you aimed. Breaks through waist cover.',
     tradeoff: 'Two charges a round, and you stand still through the windup. Everyone sees the red ring.',
-    attack: Object.freeze({ kind: 'sweep', windup: 1.0, recover: .7, radius: 3, damage: 70, edgeDamage: 38, range: 14, charges: 2, cooldown: 1.5, rooted: true, pierceCover: true }),
+    attack: Object.freeze({ kind: 'sweep', windup: 1.0, recover: .7, radius: 3, damage: 60, edgeDamage: 30, range: 14, charges: 2, cooldown: 1.5, rooted: true, pierceCover: true }),
   }),
   flush: Object.freeze({
     id: 'flush', name: 'Flush', label: 'Mid cap', short: 'Three-candle burst',

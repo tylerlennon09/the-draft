@@ -70,7 +70,7 @@ function initReplay() {
   if (!welcome || !v) return;
   const start = () => {
     if (v.dataset.on) return; v.dataset.on = '1';
-    v.innerHTML = '<source src="/media/home-play.webm" type="video/webm"><source src="/media/home-play.mp4" type="video/mp4">';
+    v.innerHTML = '<source src="/media/home-play.webm" type="video/webm">';
     v.preload = 'auto'; v.load();
     v.addEventListener('playing', () => { v.hidden = false; still.hidden = true; btn.hidden = false; }, { once: true });
     v.addEventListener('error', () => { v.hidden = true; still.hidden = false; btn.hidden = true; }, true);

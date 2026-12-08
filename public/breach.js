@@ -1152,7 +1152,7 @@ function step(dt) {
     const pace = aiCombat(u, dt);
     // a Red Sweep ring is the counterplay cue: step out after a short read (a plant or defuse nearly done stays)
     const ring = sweepThreat(u);
-    if (ring && (u.dodge += dt) > .3 + (u.i % 3) * .12 && !(u.acting && Math.max(round.plant, round.defuse) > .7)) {
+    if (ring && (u.dodge += dt) > .2 + (u.i % 3) * .1 && !(u.acting && Math.max(round.plant, round.defuse) > .7)) {
       u.acting = null; const away = u.pos.clone().sub(ring.candleAim).setY(0); if (away.lengthSq() < .01) away.set(1, 0, 0);
       steer(u, away.normalize(), dt); continue;
     } else if (!ring) u.dodge = 0;
