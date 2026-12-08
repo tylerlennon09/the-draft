@@ -1,5 +1,7 @@
 # Draft Night 24-hour leaderboard
 
+> Superseded for the prize terms by docs/BAG_BREACH_RELEASE_HANDOFF.md: the pilot pays a fixed SOL schedule (1 / 0.5 / 0.25 / 0.1 ×7, 2.45 SOL) instead of project tokens. See docs/BAG_BREACH_LEADERBOARD.md for the rules as built.
+
 Read alongside BAG_BREACH_PLAYER_FEEDBACK.md. This replaces the previous dollar bounty and wager prototype. Build a free-entry, sponsor-funded PvE leaderboard. The core reward is a fixed amount of the official project token from an existing organizer allocation. SOL is a separate configurable prize alternative or fee budget. Use round unit amounts with no USD conversion. Do not mint new supply or promise token appreciation.
 
 ## Pilot

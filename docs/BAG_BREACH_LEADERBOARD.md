@@ -1,151 +1,135 @@
-# Bag Breach 24-hour leaderboard (PvE)
+# Bag Breach 24-hour SOL challenge
 
-The rules, integrity model, settings and payout flow for the free 24-hour Bag Breach challenge. It implements
-docs/BAG_BREACH_PVE_REWARDS.md. **Status: practice event, simulated.** Players see "Practice event · no live prizes"
-and no prize amounts anywhere. Nothing is paid from this build.
+Free entry, one seeded challenge, five scored runs, results worked out by the server. Read with
+docs/BAG_BREACH_RELEASE_HANDOFF.md (the brief) and docs/BAG_BREACH_RELEASE.md (what shipped and what is still open).
 
-## What a player sees (`/leaderboard.html`)
+**Status: practice event.** Prizes stay hidden from players and every ledger row is a test row until Socio funds the
+pool, approves these rules and sets `CONTEST_PRIZES_APPROVED=1` on the production server. A preview server
+(`CONTEST_PREVIEW=1`) is always a practice event, whatever else is set. Nothing in the app sends funds.
 
-- Time remaining to the cutoff, from the server clock.
-- Provisional rank, wins, points and scored runs left. After the cutoff: frozen rank. After review: final rank.
-- A compact scoreboard first (status, countdown, Start or Resume run, standings); lineups and rules lower down.
-- No prizes. Prize settings exist for organizers only and stay off the public API (`prizes.shown: false`) while
-  `approved` is false, which it always is in code.
-- The challenge: both fixed fives and the seed. The rules, scoring and the published tiebreak.
-- Join with a name: free, no wallet, no purchase, no token holding. The entry token stays in this browser
-  (`localStorage dn:contest`).
-- Start a scored run. It opens `/breach.html?run=<id>` with the event's lineups and seed. A run counts as soon as
-  it starts.
-- The winner's address form shows only once prizes are approved (never, in this build). Players never sign,
-  connect or approve anything.
+## What players see
 
-Home links the challenge as a small secondary nav item marked "practice". There is no prize teaser.
+- `/leaderboard.html`: countdown, cutoff in local time, the two fixed fives and the seed, live standings, rules,
+  ranking, and "How results are checked". Home shows the same countdown and top three in the right-side panel.
+- Join with a display name: free, no wallet, no purchase, no token holding. The entry token stays in this browser.
+- The prize schedule appears only once prizes are approved. Until then the page says "Practice event · no live
+  prizes" and never shows amounts. Practice standings never mean a payout.
+- A confirmed winner is asked for a Solana wallet address. Players never sign or approve anything.
 
-## Rules (`public/contest-rules.js`, version `bag-breach-pve-1`)
+## Rules (`public/contest-rules.js`, version `bag-breach-pve-2`)
 
-- Everyone plays the same two fives against the same seeded Bot 1. Each round's randomness comes from
-  `seededRng(seed:round)` and the sim steps at a fixed 60 Hz, so the same inputs replay the same way.
-- Every entrant gets the same number of scored runs (`CONTEST_ATTEMPTS`, default 5).
-- If you leave, close the tab or let a run expire (30 minutes), it scores as a loss with 0 points. Starting a new
-  run forfeits an open one.
+- Same two fives, same seeded Bot 1 for everyone. A scored run is played with the event seed: every roll in the
+  match comes from it.
+- Five scored runs each (`CONTEST_ATTEMPTS`). A run counts the moment it starts. Leaving, closing the tab or letting
+  it expire (30 min) scores it as a loss with 0 points. Starting a new run forfeits the open one.
 - A run must finish before the cutoff. A run still open at the cutoff does not count.
 - Practice drafts never touch the leaderboard.
+- One entry per person. Each wallet can collect one award. To place you need at least one won run; places nobody
+  qualifies for stay empty and unpaid.
 
-Scoring for each run. The server computes it from the round results.
+Points per run: 100 a round won · 50 a plant (attack) · 50 a defuse (defence) · 10 a Bot 1 coin taken out · 1 a
+whole second left in a round you win. A run is a win when you take the match (two rounds, or the deciding round
+after a split).
 
-| | Points |
-|---|---|
-| Round won | 100 |
-| Plant (your attack rounds) | 50 |
-| Defuse (your defence rounds) | 50 |
-| Bot 1 coin taken out | 10 each |
-| Clock left in a round you win | 1 per whole second |
+Ranking and ties, in order: wins → total points → best single run → earliest time the final total was reached →
+earliest entry. Ties are broken by that order; there is no shared place.
 
-A run is a win when you take the match: two rounds, or the deciding round after a split.
+## Prize schedule (shown only once approved)
 
-Ranking, in order:
+| Place | Lamports | SOL |
+|---|---|---|
+| 1st | 1,000,000,000 | 1 |
+| 2nd | 500,000,000 | 0.5 |
+| 3rd | 250,000,000 | 0.25 |
+| 4th–10th | 100,000,000 each | 0.1 each |
+| Pool | 2,450,000,000 | 2.45 before network fees |
 
-1. Wins. Once verification exists, only server-verified wins count.
-2. Total points.
-3. Best single run.
-4. Earliest time the final total was reached.
-5. Earliest entry.
+Amounts are integers in lamports (`PRIZE_LAMPORTS` in `public/contest-rules.js`). Network fees are paid by the
+organizer on top.
 
-The top three entrants with at least one win place. All three places win equal prizes.
+## How a result is decided
 
-## Integrity: what the server does today
+The browser sends the inputs it played, not a score:
 
-- **Runs.** The server issues every run. Each run is single-use, belongs to one entry token, expires after 30
-  minutes, and can't finish after the cutoff. The attempt limit is enforced on the server.
-- **Scoring.** The server scores each run itself from the round list. The page's own score is ignored. The round
-  list is checked against the match rules (`breach-rules.js`):
-  - side order, and when a deciding round happens;
-  - that each round's winner fits how the round ended;
-  - survivor counts and clock ranges;
-  - plant and defuse points are never claimed: they follow from how the round ended and which side attacked.
-- **Flags.** Some runs are scored but flagged for organizer review:
-  - a round shorter than 12 s;
-  - rounds that add up to more than the server-measured run time plus 20 s.
-- **Entry and organizer routes.**
-  - At most 3 entries per connection per day.
-  - Organizer routes need `CONTEST_ADMIN_KEY`, compared in constant time. If the key is unset, those routes return 404.
-- **Freeze.** At the cutoff the standings freeze. Review decisions re-rank the same frozen runs; nothing after the
-  cutoff can enter.
+- the shared simulation (`public/arena-sim.js`) runs at a fixed 1/60 s step with deterministic math
+  (`public/dmath.js`: only + − × ÷ and sqrt, so Chrome, Firefox, Safari and Node compute the same numbers);
+- inputs are logged per step: movement, aim (quantized), attack and action keys, switches, orders, passes, taps,
+  candle casts and "next round";
+- on finish the server (`src/verify.js`) replays that log with the event's lineups and seed, bounded by how long the
+  run was open on the server clock. The replay's round results are the only ones scored.
 
-## What is missing for verified results
+The browser's own per-round fingerprints are compared with the replay's. A mismatch flags the run for review; the
+replay's result still stands. Runs are bound to seed, lineups, rules version, entrant and attempt; an older
+simulation version is refused.
 
-The round results still come from the player's browser, and a modified browser could report a win it didn't play.
-That is why `verification` is fixed to `simulated` in `src/contest.js`. No environment switch turns it to `verified`.
+Refused outright: malformed logs, logs over the size limits, events that cannot happen (anything but "next" while a
+round result is up), logs that end before the match does, and logs covering more match time than the run was open.
 
-To make results verifiable:
+Flagged for review (scored, but must be cleared or excluded before winners are confirmed):
 
-1. **Input log.** Record the player's inputs each sim step (movement, aim point, attack, candle, switch, orders,
-   act) with the step number, and send the log with the run, not the outcome.
-2. **Headless sim on the server.**
-   - Move the arena simulation out of `public/breach.js` into a module that runs in Node without WebGL.
-   - The 3D scene stays in the browser. Only vector math, collision and the bot AI move.
-   - Make every random draw come from the run's seeded RNG: the groundwork is in place.
-   - Replay at 60 Hz from the seed and the input log.
-3. **Decide from the replay.** Score from the replay's rounds. If the replay disagrees with what the browser
-   showed, it is the replay that counts. Cap replay CPU per run, and reject logs that are too long or malformed.
-4. **Determinism tests.** The same seed and log must give the same result in Node and in Chrome, Safari and Firefox.
-   Watch floating-point math in the bot AI and pathing.
+- browser and replay disagree on a round;
+- attack or action pressed and released more than 14 times a second on average, or more than 9 attack taps a second;
+- the same input log already submitted (by anyone);
+- impossible timings in the report.
 
-Until all four are done, the leaderboard stays labelled **Simulated standings**. If a real prize ever has to go
-out before then, the organizer would be paying on browser-reported results.
+Every run's input log is kept in `DATA_DIR/contest-runs/<run id>.json` for review.
 
-## Prizes and payouts (organizer test settings only)
+### Known limits (be honest about these)
 
-- Nothing about prizes reaches players. `publicView` returns `prizes: { shown: false }` and drops payout amounts until
-  `approved` is true; `approved` is false in code and changing it needs a reviewed PR, not an environment flag.
-- Organizers can still set test prizes to exercise the ledger: `CONTEST_TOKEN_AMOUNT`, `CONTEST_TOKEN_SYMBOL`,
-  `CONTEST_TOKEN_MINT`, `CONTEST_SOL_AMOUNT`, `CONTEST_PRIZE_UNIT=sol`. **No amount and no denomination are chosen by
-  default**: unset shows "Not set" on the organizer page, and the SOL option is off.
-- Payouts would come from tokens the organizer already holds, sent by hand outside the app. The app never holds keys,
-  never signs, and never sends anything.
-- Ledger flow (`/contest-admin.html`):
-  1. The cutoff freezes the standings.
-  2. The organizer clears or excludes each flagged run, and can disqualify or reinstate entrants.
-  3. Confirm winners. This is blocked while any flag is open.
-  4. The winner submits an address.
-  5. The organizer confirms the address.
-  6. The organizer sends the payout by hand.
-  7. The organizer records the transaction signature.
-- Recording is idempotent:
-  - the same signature again changes nothing;
-  - a different signature for a place already sent is refused (409);
-  - a signature already used for another place is refused.
-- Each row keeps a status history. While results are simulated or the prizes aren't approved, every payout row is
-  marked **test**.
+- The seed is public and the bot is deterministic, so someone could search for a strong input sequence offline and
+  submit it. Mitigations: input-rate and identical-log flags, organizer review of the top ten, and the right to
+  exclude runs that look scripted. This is the main residual risk of a deterministic PvE prize event.
+- Identity is a browser token plus a display name. One person can make several entries from several browsers. The
+  defences are: entries limited per connection, one award per wallet (enforced), and organizer review before
+  confirmation, where duplicates can be disqualified. A stronger identity (X sign-in or a wallet signature) is a
+  separate decision for Socio.
+- Cross-browser parity was verified Chromium ↔ Node only. Firefox and Safari use the same code path and the same
+  arithmetic, but were not run.
+
+## Cutoff and review
+
+1. At the cutoff the standings freeze (`frozenAt`). No new entries, runs or submissions are accepted after it.
+2. The organizer reviews flagged runs on `/contest-admin.html`: clear (counts), exclude (does not count), or
+   disqualify an entrant. Each decision re-ranks the same frozen runs and is written to the audit log.
+3. "Confirm winners" locks the standings and opens the payout ledger: the top ten with at least one win, each with
+   the lamports for their place.
+
+## Payouts (manual, organizer-run)
+
+- Payouts are sent by hand from the organizer's wallet, outside the app. The app never holds keys or funds.
+- Target timing to publish with the event: within 72 hours of the cutoff, after review.
+- For each place: the winner submits an address (must be a wallet on the ed25519 curve; program-derived addresses
+  are refused; an address already given for another place is refused), the organizer confirms it, sends the SOL,
+  then records the recipient, the exact lamports and the transaction signature.
+- Recording checks: the recipient equals the confirmed address, the amount equals the place's lamports exactly, the
+  signature is well formed, and no signature is used twice. Recording the same signature again changes nothing; a
+  second signature for a sent place is refused.
+- Every confirm, wallet confirmation and payout is in the audit log with a timestamp.
+
+## Persistence
+
+`DATA_DIR/contest.json` holds the event, entrants, runs, flags, review decisions, frozen standings, payouts and the
+audit log. It is written to a temporary file and renamed, so a crash mid-write cannot corrupt it. Run logs sit next
+to it. Restart recovery was tested (see the release report). **On Render the free instance has no persistent disk:
+a deploy or restart there wipes `DATA_DIR`. A prized event needs a persistent disk.**
 
 ## Settings
 
-| Variable | Default | |
+| Variable | Default | Meaning |
 |---|---|---|
-| `CONTEST_START` | top of the current UTC hour | ISO time the 24-hour window opens |
-| `CONTEST_HOURS` | 24 | |
-| `CONTEST_ATTEMPTS` | 5 | scored runs per entrant (1–20) |
-| `CONTEST_TOKEN_AMOUNT` / `_SYMBOL` / `_MINT` | unset / unset / unset | organizer test settings, never shown to players |
-| `CONTEST_SOL_AMOUNT` | unset (off) | organizer test setting |
-| `CONTEST_PRIZE_UNIT` | token | `token` or `sol` |
-| `CONTEST_ADMIN_KEY` | unset | unset = no organizer routes |
-| `CONTEST_PREVIEW` | unset | `1` turns on test tools (see below) and lifts the entry limit. Never set this on production. |
+| `CONTEST_START` | top of the current hour | event start, ISO UTC |
+| `CONTEST_HOURS` | 24 | event length |
+| `CONTEST_ATTEMPTS` | 5 | scored runs per entrant |
+| `CONTEST_ADMIN_KEY` | unset | organizer key; unset turns organizer routes off (404) |
+| `CONTEST_PRIZES_APPROVED` | unset | `1` shows the SOL schedule and makes ledger rows real. Ignored in preview |
+| `CONTEST_PREVIEW` | unset | `1`: practice only, test entrants, simulated closeout, test wallets and signatures |
+| `DATA_DIR` | `./data` | where the event and run logs are stored |
+| `PUBLIC_URL` | unset | permanent origin for share-card links (for example `https://bagbreach.gg`) |
 
-`CONTEST_PREVIEW=1` adds four test tools:
+## Draft rules for legal review (not legal advice)
 
-- seed test entrants: test names, and a few runs flagged for review;
-- simulated closeout, which moves the cutoff to now and freezes;
-- test addresses and test signatures;
-- reset the event.
-
-State lives in `DATA_DIR/contest.json`, written to a temp file and then renamed into place. Render's free disk
-doesn't persist across deploys, so a real event needs a persistent disk or an external store before launch. Adding
-one costs money and needs approval.
-
-## Still waiting on approval
-
-- Any prized event needs Socio's approval of the amount, the unit and a funded organizer wallet, plus a reviewed code change. Until then it is a practice event with no live prizes.
-- Server replay verification is not built yet (see above).
-- Merge to main and the Render deploy haven't happened.
-- No real payout has been sent.
-- Legal and eligibility review for the regions where the challenge is open.
+Before any prized event: free entry with no purchase, deposit or token holding; skill-based PvE with a published,
+fixed prize schedule funded by the organizer; open only where such contests are lawful; eligibility (age of majority,
+excluded jurisdictions, organizer and family excluded), tax responsibility of winners, the organizer's right to
+disqualify for cheating or duplicate entries, and the payout window. Have these reviewed by qualified counsel for
+the intended jurisdictions before the event is promoted.
