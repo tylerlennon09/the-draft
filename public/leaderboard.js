@@ -1,4 +1,4 @@
-// The 24-hour Bag Breach challenge: the 2.45 SOL prize schedule (always shown), countdown, start or resume a scored
+// The 24-hour Bag Breach challenge: the 2.5 SOL prize schedule (always shown), countdown, start or resume a scored
 // run, standings, my rank and the winner's address form. Entry stays closed until the organizer schedules the event and
 // approves the funded pool. The server owns every number here (it replays each run); this page only shows it.
 import { SCORING, RANKING_TEXT, RULE_LINES, RULES_VERSION, placeName, statusPill as pillText } from '/contest-rules.js';

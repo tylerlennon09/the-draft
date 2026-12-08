@@ -8,13 +8,13 @@ import { newMatch, recordRound, nextRound, TIMING } from './breach-rules.js';
 export const RULES_VERSION = 'bag-breach-pve-2';
 
 /**
- * The SOL schedule, in integer lamports (1 SOL = 1,000,000,000 lamports): 1st 1 SOL, 2nd 0.5, 3rd 0.25, 4th to 10th
- * 0.1 each, 2.45 SOL in all before network fees. Places nobody qualifies for stay unpaid. The schedule is always shown;
+ * The SOL schedule, in integer lamports (1 SOL = 1,000,000,000 lamports): 1st 1 SOL, 2nd 0.5, 3rd 0.3, 4th to 10th
+ * 0.1 each, 2.5 SOL in all before network fees. Places nobody qualifies for stay unpaid. The schedule is always shown;
  * entry opens only once the organizer schedules the event and approves the funded pool (src/contest.js).
  */
-export const PRIZE_LAMPORTS = Object.freeze([1_000_000_000, 500_000_000, 250_000_000, ...Array(7).fill(100_000_000)]);
+export const PRIZE_LAMPORTS = Object.freeze([1_000_000_000, 500_000_000, 300_000_000, ...Array(7).fill(100_000_000)]);
 export const PRIZE_POOL_LAMPORTS = PRIZE_LAMPORTS.reduce((a, b) => a + b, 0);
-/** Lamports as SOL text without floating point, for example 250000000 → "0.25 SOL". */
+/** Lamports as SOL text without floating point, for example 300000000 → "0.3 SOL". */
 export function solText(lamports) {
   if (!Number.isSafeInteger(lamports) || lamports < 0) return 'Not set';
   const whole = Math.floor(lamports / 1e9), frac = String(lamports % 1e9).padStart(9, '0').replace(/0+$/, '');

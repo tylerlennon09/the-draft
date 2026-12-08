@@ -1,4 +1,4 @@
-// Home: the 24-hour challenge panel. Status, the 2.45 SOL prize pool and the top five by the server's ranking, from
+// Home: the 24-hour challenge panel. Status, the 2.5 SOL prize pool and the top five by the server's ranking, from
 // GET /api/contest. This only reads: the saved entry token (set when someone joins on /leaderboard.html) is sent so their own row
 // and their open run show, but opening Home never enrolls anyone. One request at a time, polls only while the page is
 // visible, backs off when offline.

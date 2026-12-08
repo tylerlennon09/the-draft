@@ -28,9 +28,9 @@ test('home challenge: clock and action follow the event status', () => {
   assert.equal(actionFor({ status: 'frozen', me: null }), 'See final standings');
 });
 
-test('home challenge: shows the 2.45 SOL pool and entry status, reads only, never enrolls', () => {
+test('home challenge: shows the 2.5 SOL pool and entry status, reads only, never enrolls', () => {
   const html = read('index.html'), js = read('home-challenge.js');
-  assert.match(html, /id="home-chal"[\s\S]*24-hour challenge <span class="hc-pool">· 2\.45 SOL prize pool<\/span>/);
+  assert.match(html, /id="home-chal"[\s\S]*<p class="hc-pool">2\.5 SOL prize pool<\/p>\s*<h2 id="hc-title">24-hour challenge<\/h2>/);
   assert.match(html, /id="hc-pill">Not scheduled yet · entry closed</);
   assert.match(html, /<script type="module" src="\/home-challenge.js">/);
   assert.doesNotMatch(js, /method:\s*'POST'|\/enter|setItem/); // no join, no saved token from Home

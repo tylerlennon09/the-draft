@@ -152,7 +152,7 @@ test('review: flagged runs block confirmation until cleared or excluded; DQ re-r
   const pays = confirmWinners(c, { now: t += 1 });
   // three qualified: places 1 to 3 are filled, 4 to 10 stay unpaid
   assert.deepEqual(pays.map((p) => p.name), ['Socio', 'Bot 2', 'Bot 1']);
-  assert.deepEqual(pays.map((p) => p.lamports), [1_000_000_000, 500_000_000, 250_000_000]);
+  assert.deepEqual(pays.map((p) => p.lamports), [1_000_000_000, 500_000_000, 300_000_000]);
   assert.ok(pays.every((p) => !p.test && p.unit === 'sol' && p.status === 'awaiting_wallet'), 'approved prizes record real payouts');
   assert.throws(() => disqualify(c, { entrantId: people[2].id, now: t }), /confirmed/);
   // wallet: only winners, only real wallet addresses
@@ -184,24 +184,24 @@ test('review: flagged runs block confirmation until cleared or excluded; DQ re-r
   assert.equal(pv.status, 'confirmed'); assert.equal(pv.me.payout.place, 1); assert.equal(pv.verification, 'replay'); assert.equal(pv.practice, false);
   assert.equal(pv.prizes.shown, true); assert.equal(pv.me.payout.lamports, 1_000_000_000); assert.equal(pv.me.payout.sol, '1 SOL');
   assert.equal(pv.winners[0].tx, SIG, 'a sent payout is public with its signature'); assert.equal(pv.winners[1].tx, null);
-  const av = adminView(c, t); assert.equal(av.prizes.list.length, 10); assert.equal(av.prizes.list[0].sol, '1 SOL'); assert.equal(av.prizes.pool, '2.45 SOL');
+  const av = adminView(c, t); assert.equal(av.prizes.list.length, 10); assert.equal(av.prizes.list[0].sol, '1 SOL'); assert.equal(av.prizes.pool, '2.5 SOL');
 });
 
-test('prize schedule: integer lamports, 2.45 SOL in all, always shown, paid only once approved and never in preview', () => {
-  assert.deepEqual(PRIZE_LAMPORTS, [1e9, 5e8, 2.5e8, 1e8, 1e8, 1e8, 1e8, 1e8, 1e8, 1e8]);
+test('prize schedule: integer lamports, 2.5 SOL in all, always shown, paid only once approved and never in preview', () => {
+  assert.deepEqual(PRIZE_LAMPORTS, [1e9, 5e8, 3e8, 1e8, 1e8, 1e8, 1e8, 1e8, 1e8, 1e8]);
   assert.ok(PRIZE_LAMPORTS.every(Number.isSafeInteger));
-  assert.equal(PRIZE_POOL_LAMPORTS, 2_450_000_000);
+  assert.equal(PRIZE_POOL_LAMPORTS, 2_500_000_000);
   assert.deepEqual([1e9, 5e8, 2.5e8, 1e8, 1, 0].map(solText), ['1 SOL', '0.5 SOL', '0.25 SOL', '0.1 SOL', '0.000000001 SOL', '0 SOL']);
   assert.equal(event({ CONTEST_PRIZES_APPROVED: '' }).prizes.approved, false);
   assert.equal(event({ CONTEST_PRIZES_APPROVED: '1', CONTEST_PREVIEW: '1' }).prizes.approved, false, 'preview is always practice');
   const live = event();
   assert.equal(live.prizes.approved, true);
   const pv = publicView(live, { now: T0 + 1 });
-  assert.equal(pv.prizes.shown, true); assert.equal(pv.practice, false); assert.equal(pv.prizes.pool, '2.45 SOL');
-  assert.deepEqual(pv.prizes.rows.map((r) => `${r.place} ${r.prize}`), ['1st 1 SOL', '2nd 0.5 SOL', '3rd 0.25 SOL', '4th–10th 0.1 SOL each']);
+  assert.equal(pv.prizes.shown, true); assert.equal(pv.practice, false); assert.equal(pv.prizes.pool, '2.5 SOL');
+  assert.deepEqual(pv.prizes.rows.map((r) => `${r.place} ${r.prize}`), ['1st 1 SOL', '2nd 0.5 SOL', '3rd 0.3 SOL', '4th–10th 0.1 SOL each']);
   // not scheduled yet: the schedule is still shown, and entry is closed
   const waiting = event({ CONTEST_START: '', CONTEST_PRIZES_APPROVED: '' }), wv = publicView(waiting, { now: T0 + 1 });
-  assert.equal(wv.status, 'unscheduled'); assert.equal(wv.prizes.shown, true); assert.equal(wv.prizes.pool, '2.45 SOL'); assert.equal(wv.prizes.rows.length, 4);
+  assert.equal(wv.status, 'unscheduled'); assert.equal(wv.prizes.shown, true); assert.equal(wv.prizes.pool, '2.5 SOL'); assert.equal(wv.prizes.rows.length, 4);
   assert.throws(() => enter(waiting, { name: 'Socio', now: T0 + 1 }), /not scheduled/);
 });
 

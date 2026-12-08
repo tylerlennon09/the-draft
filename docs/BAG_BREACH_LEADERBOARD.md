@@ -4,7 +4,7 @@ Free entry, one seeded challenge, five scored runs, results worked out by the se
 docs/BAG_BREACH_RELEASE_HANDOFF.md (the brief) and docs/BAG_BREACH_RELEASE.md (what shipped and what is still open).
 
 **The prize schedule is always shown; entry opens only when the event is ready.** Home and `/leaderboard.html` always
-show the 2.45 SOL pool and the payout list. Entry opens only when the production server has both `CONTEST_START` and
+show the 2.5 SOL pool and the payout list. Entry opens only when the production server has both `CONTEST_START` and
 `CONTEST_PRIZES_APPROVED=1`. Without both, the challenge reads "Not scheduled yet · entry closed": rules and prizes
 only, no entries, no standings, nothing written to disk. That is the production state until Socio gives the start
 time, approves the rules and the funded pool, and contest data has persistent storage (see "Persistence").
@@ -14,9 +14,9 @@ ledger row there is a test row, whatever else is set. Nothing in the app sends f
 
 ## What players see
 
-- `/leaderboard.html`: status, the prize pool and payout list (1st 1 SOL, 2nd 0.5 SOL, 3rd 0.25 SOL, 4th–10th
+- `/leaderboard.html`: status, the prize pool and payout list (1st 1 SOL, 2nd 0.5 SOL, 3rd 0.3 SOL, 4th–10th
   0.1 SOL each), countdown, cutoff in local time, the two fixed fives and the seed, live standings, rules, ranking,
-  and "How results are checked". Home shows "24-hour challenge · 2.45 SOL prize pool", the status, the countdown and
+  and "How results are checked". Home shows "24-hour challenge · 2.5 SOL prize pool", the status, the countdown and
   the top five in the right-side panel; Play stays the main action.
 - Join with a display name: free, no wallet, no purchase, no token holding. The entry token stays in this browser.
 - Once winners are confirmed, the standings list each place's prize and, for each payout sent, its transaction
@@ -47,9 +47,9 @@ earliest entry. Ties are broken by that order; there is no shared place.
 |---|---|---|
 | 1st | 1,000,000,000 | 1 |
 | 2nd | 500,000,000 | 0.5 |
-| 3rd | 250,000,000 | 0.25 |
+| 3rd | 300,000,000 | 0.3 |
 | 4th–10th | 100,000,000 each | 0.1 each |
-| Pool | 2,450,000,000 | 2.45 before network fees |
+| Pool | 2,500,000,000 | 2.5 before network fees |
 
 Amounts are integers in lamports (`PRIZE_LAMPORTS` in `public/contest-rules.js`). Network fees are paid by the
 organizer on top.

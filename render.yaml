@@ -5,12 +5,18 @@ services:
   - type: web
     name: draft-night
     runtime: node
-    plan: 0.5c-512mb      # paid ($7/month): always on, no cold starts. No persistent disk: contest data needs external storage; open rooms reset on restart
+    plan: 0.5c-512mb      # paid ($7/month): always on, no cold starts
     region: oregon
     buildCommand: npm install --omit=dev
     startCommand: npm start
     healthCheckPath: /healthz
     autoDeploy: true
+    disk:
+      name: bag-breach-data
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
+      - key: DATA_DIR
+        value: /var/data
       - key: NODE_VERSION
         value: "22"

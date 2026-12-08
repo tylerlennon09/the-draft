@@ -28,7 +28,7 @@ export const PLACES = PRIZE_LAMPORTS.length;
  * Event settings from the environment. Preview defaults: a 24-hour window starting at the top of the current UTC hour
  * and 5 scored runs.
  *   CONTEST_START (ISO, UTC)  CONTEST_HOURS (24)  CONTEST_ATTEMPTS (5)
- *   CONTEST_PRIZES_APPROVED=1: the organizer has funded the 2.45 SOL pool and approved the rules and eligibility.
+ *   CONTEST_PRIZES_APPROVED=1: the organizer has funded the 2.5 SOL pool and approved the rules and eligibility.
  *   Both are needed to open entry. Approval is ignored in preview (CONTEST_PREVIEW=1), which is always a practice event.
  */
 export function contestConfig(env = process.env, now = Date.now()) {
