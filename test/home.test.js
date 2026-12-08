@@ -28,12 +28,13 @@ test('home challenge: clock and action follow the event status', () => {
   assert.equal(actionFor({ status: 'frozen', me: null }), 'See final standings');
 });
 
-test('home challenge: labelled practice, reads only, never enrolls', () => {
+test('home challenge: shows the 2.45 SOL pool and entry status, reads only, never enrolls', () => {
   const html = read('index.html'), js = read('home-challenge.js');
-  assert.match(html, /id="home-chal"[\s\S]*Practice event · no live prizes/);
+  assert.match(html, /id="home-chal"[\s\S]*24-hour challenge <span class="hc-pool">· 2\.45 SOL prize pool<\/span>/);
+  assert.match(html, /id="hc-pill">Not scheduled yet · entry closed</);
   assert.match(html, /<script type="module" src="\/home-challenge.js">/);
   assert.doesNotMatch(js, /method:\s*'POST'|\/enter|setItem/); // no join, no saved token from Home
-  assert.doesNotMatch(js, /wallet|prize/i);
+  assert.doesNotMatch(js, /wallet/i);
 });
 
 test('starting five: auto entry arms only on the live completion and can be stopped', () => {

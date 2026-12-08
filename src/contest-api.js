@@ -58,17 +58,17 @@ export function contestApi({ dataDir, frozenBoard, now, env = process.env }) {
         const recent = (entries.get(key) ?? []).filter((x) => t - x < day);
         if (recent.length >= ENTRIES_PER_IP_PER_DAY && !preview) return send(res, 429, { error: 'too_many', message: 'Too many entries from this connection today.' });
         const e = C.enter(c, { name: b.name, now: t }); recent.push(t); entries.set(key, recent); save();
-        return send(res, 201, { token: e.token, view: C.publicView(c, { token: e.token, now: t }) });
+        return send(res, 201, { token: e.token, view: ({ ...C.publicView(c, { token: e.token, now: t }), preview }) });
       }
-      if (parts[0] === 'name') { C.rename(c, { token: b.token, name: b.name }); save(); return send(res, 200, C.publicView(c, { token: b.token, now: t })); }
+      if (parts[0] === 'name') { C.rename(c, { token: b.token, name: b.name }); save(); return send(res, 200, ({ ...C.publicView(c, { token: b.token, now: t }), preview })); }
       if (parts[0] === 'runs' && !parts[1]) { const r = C.startRun(c, { token: b.token, now: t }); save(); return send(res, 201, { runId: r.id, n: r.n, of: c.attempts }); }
       if (parts[0] === 'runs' && parts[2] === 'finish') {
         const r = C.finishRun(c, { token: b.token, runId: parts[1], log: b.log, report: b.report, now: t });
         if (r.verified) keepLog(r.id, b.log);
         save();
-        return send(res, 200, { run: { id: r.id, n: r.n, state: r.state, score: r.score, verified: !!r.verified }, view: C.publicView(c, { token: b.token, now: t }) });
+        return send(res, 200, { run: { id: r.id, n: r.n, state: r.state, score: r.score, verified: !!r.verified }, view: ({ ...C.publicView(c, { token: b.token, now: t }), preview }) });
       }
-      if (parts[0] === 'wallet') { C.submitWallet(c, { token: b.token, address: b.address, now: t }); save(); return send(res, 200, C.publicView(c, { token: b.token, now: t })); }
+      if (parts[0] === 'wallet') { C.submitWallet(c, { token: b.token, address: b.address, now: t }); save(); return send(res, 200, ({ ...C.publicView(c, { token: b.token, now: t }), preview })); }
       return send(res, 404, { error: 'not_found' });
     },
   };

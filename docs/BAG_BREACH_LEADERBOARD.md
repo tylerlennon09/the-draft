@@ -3,21 +3,24 @@
 Free entry, one seeded challenge, five scored runs, results worked out by the server. Read with
 docs/BAG_BREACH_RELEASE_HANDOFF.md (the brief) and docs/BAG_BREACH_RELEASE.md (what shipped and what is still open).
 
-**Not scheduled unless configured.** A server without `CONTEST_START` (and not a preview) shows the challenge as
-"not scheduled": rules only, no entries, no standings, nothing written to disk. That is the production state until
-Socio schedules an event and production has a persistent disk.
+**The prize schedule is always shown; entry opens only when the event is ready.** Home and `/leaderboard.html` always
+show the 2.45 SOL pool and the payout list. Entry opens only when the production server has both `CONTEST_START` and
+`CONTEST_PRIZES_APPROVED=1`. Without both, the challenge reads "Not scheduled yet · entry closed": rules and prizes
+only, no entries, no standings, nothing written to disk. That is the production state until Socio gives the start
+time, approves the rules and the funded pool, and contest data has persistent storage (see "Persistence").
 
-**Status when scheduled: practice event.** Prizes stay hidden from players and every ledger row is a test row until Socio funds the
-pool, approves these rules and sets `CONTEST_PRIZES_APPROVED=1` on the production server. A preview server
-(`CONTEST_PREVIEW=1`) is always a practice event, whatever else is set. Nothing in the app sends funds.
+A preview server (`CONTEST_PREVIEW=1`) shows the same schedule but says "Test server · nothing is paid here", and every
+ledger row there is a test row, whatever else is set. Nothing in the app sends funds.
 
 ## What players see
 
-- `/leaderboard.html`: countdown, cutoff in local time, the two fixed fives and the seed, live standings, rules,
-  ranking, and "How results are checked". Home shows the same countdown and top three in the right-side panel.
+- `/leaderboard.html`: status, the prize pool and payout list (1st 1 SOL, 2nd 0.5 SOL, 3rd 0.25 SOL, 4th–10th
+  0.1 SOL each), countdown, cutoff in local time, the two fixed fives and the seed, live standings, rules, ranking,
+  and "How results are checked". Home shows "24-hour challenge · 2.45 SOL prize pool", the status, the countdown and
+  the top five in the right-side panel; Play stays the main action.
 - Join with a display name: free, no wallet, no purchase, no token holding. The entry token stays in this browser.
-- The prize schedule appears only once prizes are approved. Until then the page says "Practice event · no live
-  prizes" and never shows amounts. Practice standings never mean a payout.
+- Once winners are confirmed, the standings list each place's prize and, for each payout sent, its transaction
+  signature with a Solscan link.
 - A confirmed winner is asked for a Solana wallet address. Players never sign or approve anything.
 
 ## Rules (`public/contest-rules.js`, version `bag-breach-pve-2`)
@@ -38,7 +41,7 @@ after a split).
 Ranking and ties, in order: wins → total points → best single run → earliest time the final total was reached →
 earliest entry. Ties are broken by that order; there is no shared place.
 
-## Prize schedule (shown only once approved)
+## Prize schedule (always shown)
 
 | Place | Lamports | SOL |
 |---|---|---|
@@ -121,11 +124,12 @@ a deploy or restart there wipes `DATA_DIR`. A prized event needs a persistent di
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CONTEST_START` | unset: no event (preview: top of the current hour) | event start, ISO UTC. Set it to schedule the challenge |
+| `CONTEST_START` | unset: no event (preview: top of the current hour) | event start, ISO UTC. Entry opens only with `CONTEST_PRIZES_APPROVED=1` too |
 | `CONTEST_HOURS` | 24 | event length |
 | `CONTEST_ATTEMPTS` | 5 | scored runs per entrant |
 | `CONTEST_ADMIN_KEY` | unset | organizer key; unset turns organizer routes off (404) |
-| `CONTEST_PRIZES_APPROVED` | unset | `1` shows the SOL schedule and makes ledger rows real. Ignored in preview |
+| `CONTEST_PRIZES_APPROVED` | unset | `1`: the pool is funded and the rules approved. Opens entry (with `CONTEST_START`) and makes ledger rows real. Ignored in preview |
+| `SOLANA_RPC_URL` | unset | optional keyed Solana RPC for the live coin board, tried first. Without it the board uses the public endpoint, then `solana.publicnode.com` |
 | `CONTEST_PREVIEW` | unset | `1`: practice only, test entrants, simulated closeout, test wallets and signatures |
 | `DATA_DIR` | `./data` | where the event and run logs are stored |
 | `PUBLIC_URL` | `https://bagbreach.com` | canonical origin for `<link rel=canonical>` and `og:url` |

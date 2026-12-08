@@ -73,17 +73,34 @@ export async function discover(http, paths = DISCOVERY_PATHS) {
   return [...out.values()];
 }
 
-async function rpc(http, url, method, params) {
+// The public mainnet endpoint rate-limits shared cloud addresses (Render's free instances get HTTP 429 on every call),
+// so a second free, keyless endpoint backs it up. SOLANA_RPC_URL, when set, is tried first.
+export const BACKUP_RPC = 'https://solana.publicnode.com';
+export const rpcUrls = (env = process.env) => [...new Set([env.SOLANA_RPC_URL, PUBLIC_RPC, BACKUP_RPC].filter(Boolean))];
+let rpcPreferred = 0; // the endpoint that answered last is tried first next time
+
+async function rpcOnce(http, url, method, params) {
   const j = await http.json(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
-  if (j.error) throw new Error(`rpc ${method}: ${j.error.message ?? 'error'}`);
+  if (j.error) throw new Error(`${new URL(url).host} rpc ${method}: ${j.error.message ?? 'error'}`);
   return j.result;
+}
+
+/** One RPC call, tried on each endpoint in turn. Errors name hosts only, never a URL that could hold a key. */
+export async function rpc(http, urls, method, params) {
+  const list = Array.isArray(urls) ? urls : [urls], errors = [];
+  for (let k = 0; k < list.length; k++) {
+    const i = (rpcPreferred + k) % list.length;
+    try { const r = await rpcOnce(http, list[i], method, params); rpcPreferred = i; return r; }
+    catch (e) { errors.push(String(e?.message ?? e).replace(/https?:\/\/\S+/g, '[rpc]').slice(0, 120)); }
+  }
+  throw new Error(`every Solana RPC failed: ${errors.join('; ')}`);
 }
 
 /**
  * Pump origin and supply for each mint. A mint is Pump-launched iff the account at its bonding-curve PDA is owned
  * by the Pump program. Byte 48 of that account is `complete` (1 once the coin graduated to a DEX pool).
  */
-export async function verify(http, mints, rpcUrl = process.env.SOLANA_RPC_URL || PUBLIC_RPC) {
+export async function verify(http, mints, rpcUrl = rpcUrls()) {
   const out = new Map();
   for (let i = 0; i < mints.length; i += 100) {
     const chunk = mints.slice(i, i + 100);

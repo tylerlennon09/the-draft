@@ -30,7 +30,7 @@ async function open() {
 
 function paint() {
   const frozen = !!v.frozenAt, confirmed = !!v.review.confirmedAt;
-  $('#ad-sim').innerHTML = `<b>Server-replayed results.</b> Every scored run is replayed from its inputs on the server; the browser's own read is only compared. Prize schedule ${esc(v.prizes.pool)} (${v.prizes.list.map((p) => esc(p.sol)).join(' · ')}) is ${v.prizes.approved ? '<b>approved and shown to players</b>' : '<b>not approved</b> and never shown to players: this is a practice event, every ledger row is a test'}. ${v.preview ? 'This is a preview server: test entrants and test payouts only.' : ''}`;
+  $('#ad-sim').innerHTML = `<b>Server-replayed results.</b> Every scored run is replayed from its inputs on the server; the browser's own read is only compared. Prize schedule ${esc(v.prizes.pool)} (${v.prizes.list.map((p) => esc(p.sol)).join(' · ')}) is shown to players and ${v.prizes.approved ? '<b>approved</b>: ledger rows are real payouts' : '<b>not approved</b> on this server: entry stays closed and every ledger row is a test'}. ${v.preview ? 'This is a preview server: test entrants and test payouts only.' : ''}`;
   $('#st-line').textContent = `${v.status} · ${v.entrants} entrants · cutoff ${when(v.endsAt)}${v.closeoutSimulated ? ' (simulated)' : ''}${frozen ? ` · frozen ${when(v.frozenAt)}` : ''}${confirmed ? ` · winners confirmed ${when(v.review.confirmedAt)}` : ''}`;
   $('#preview-tools').hidden = !v.preview;
   $('[data-act="closeout"]').disabled = frozen;

@@ -24,7 +24,8 @@ const loss2 = () => ({ winner: 1, rounds: [
   { n: 2, attack: 1, deciding: false, winner: 1, why: 'Site B breached. No defender finished the defuse.', survivors: [1, 3], clockLeft: 0, duration: 80 },
 ] });
 function event(env = {}) {
-  const cfg = contestConfig({ CONTEST_START: new Date(T0).toISOString(), ...env }, T0);
+  // a production event needs a start time and the organizer's approval of the funded pool
+  const cfg = contestConfig({ CONTEST_START: new Date(T0).toISOString(), CONTEST_PRIZES_APPROVED: '1', ...env }, T0);
   return newContest(cfg, freezePool(cfg.id, T0, FROZEN_BOARD));
 }
 
@@ -152,7 +153,7 @@ test('review: flagged runs block confirmation until cleared or excluded; DQ re-r
   // three qualified: places 1 to 3 are filled, 4 to 10 stay unpaid
   assert.deepEqual(pays.map((p) => p.name), ['Socio', 'Bot 2', 'Bot 1']);
   assert.deepEqual(pays.map((p) => p.lamports), [1_000_000_000, 500_000_000, 250_000_000]);
-  assert.ok(pays.every((p) => p.test && p.unit === 'sol' && p.status === 'awaiting_wallet'), 'unapproved prizes record test payouts only');
+  assert.ok(pays.every((p) => !p.test && p.unit === 'sol' && p.status === 'awaiting_wallet'), 'approved prizes record real payouts');
   assert.throws(() => disqualify(c, { entrantId: people[2].id, now: t }), /confirmed/);
   // wallet: only winners, only real wallet addresses
   assert.throws(() => submitWallet(c, { token: people[1].token, address: WALLET, now: t }), /confirmed winners/);
@@ -180,23 +181,28 @@ test('review: flagged runs block confirmation until cleared or excluded; DQ re-r
   // every decision is in the audit log, in order
   assert.deepEqual(c.audit.map((a) => a.action), ['exclude', 'disqualify', 'confirm', 'confirm-wallet', 'payout', 'confirm-wallet', 'clear']);
   const pv = publicView(c, { token: people[0].token, now: t });
-  assert.equal(pv.status, 'confirmed'); assert.equal(pv.me.payout.place, 1); assert.equal(pv.verification, 'replay'); assert.equal(pv.practice, true);
-  assert.equal(pv.prizes.shown, false, 'players never see unapproved prizes'); assert.equal(pv.prizes.list, undefined); assert.equal(pv.me.payout.lamports, undefined); assert.equal(pv.winners[0].lamports, undefined);
+  assert.equal(pv.status, 'confirmed'); assert.equal(pv.me.payout.place, 1); assert.equal(pv.verification, 'replay'); assert.equal(pv.practice, false);
+  assert.equal(pv.prizes.shown, true); assert.equal(pv.me.payout.lamports, 1_000_000_000); assert.equal(pv.me.payout.sol, '1 SOL');
+  assert.equal(pv.winners[0].tx, SIG, 'a sent payout is public with its signature'); assert.equal(pv.winners[1].tx, null);
   const av = adminView(c, t); assert.equal(av.prizes.list.length, 10); assert.equal(av.prizes.list[0].sol, '1 SOL'); assert.equal(av.prizes.pool, '2.45 SOL');
 });
 
-test('prize schedule: integer lamports, 2.45 SOL in all, shown only once approved and never in preview', () => {
+test('prize schedule: integer lamports, 2.45 SOL in all, always shown, paid only once approved and never in preview', () => {
   assert.deepEqual(PRIZE_LAMPORTS, [1e9, 5e8, 2.5e8, 1e8, 1e8, 1e8, 1e8, 1e8, 1e8, 1e8]);
   assert.ok(PRIZE_LAMPORTS.every(Number.isSafeInteger));
   assert.equal(PRIZE_POOL_LAMPORTS, 2_450_000_000);
   assert.deepEqual([1e9, 5e8, 2.5e8, 1e8, 1, 0].map(solText), ['1 SOL', '0.5 SOL', '0.25 SOL', '0.1 SOL', '0.000000001 SOL', '0 SOL']);
-  assert.equal(event().prizes.approved, false);
+  assert.equal(event({ CONTEST_PRIZES_APPROVED: '' }).prizes.approved, false);
   assert.equal(event({ CONTEST_PRIZES_APPROVED: '1', CONTEST_PREVIEW: '1' }).prizes.approved, false, 'preview is always practice');
-  const live = event({ CONTEST_PRIZES_APPROVED: '1' });
+  const live = event();
   assert.equal(live.prizes.approved, true);
   const pv = publicView(live, { now: T0 + 1 });
   assert.equal(pv.prizes.shown, true); assert.equal(pv.practice, false); assert.equal(pv.prizes.pool, '2.45 SOL');
-  assert.equal(publicView(event(), { now: T0 + 1 }).prizes.shown, false);
+  assert.deepEqual(pv.prizes.rows.map((r) => `${r.place} ${r.prize}`), ['1st 1 SOL', '2nd 0.5 SOL', '3rd 0.25 SOL', '4th–10th 0.1 SOL each']);
+  // not scheduled yet: the schedule is still shown, and entry is closed
+  const waiting = event({ CONTEST_START: '', CONTEST_PRIZES_APPROVED: '' }), wv = publicView(waiting, { now: T0 + 1 });
+  assert.equal(wv.status, 'unscheduled'); assert.equal(wv.prizes.shown, true); assert.equal(wv.prizes.pool, '2.45 SOL'); assert.equal(wv.prizes.rows.length, 4);
+  assert.throws(() => enter(waiting, { name: 'Socio', now: T0 + 1 }), /not scheduled/);
 });
 
 test('wallets: a program-derived address is not a wallet', () => {
@@ -226,6 +232,8 @@ test('a server with no scheduled event says so instead of starting one at every 
   assert.equal(statusOf(c, T0 + 1), 'unscheduled');
   assert.throws(() => enter(c, { name: 'Socio', now: T0 + 1 }), /not scheduled/);
   assert.equal(freeze(c, T0 + 48 * 3_600_000), false, 'an unscheduled event never freezes');
-  assert.equal(contestConfig({ CONTEST_START: '2026-12-08T04:00:00Z' }, T0).scheduled, true);
+  assert.equal(contestConfig({ CONTEST_START: '2026-12-08T04:00:00Z' }, T0).scheduled, false, 'a start time alone does not open entry');
+  assert.equal(contestConfig({ CONTEST_PRIZES_APPROVED: '1' }, T0).scheduled, false, 'approval alone does not open entry');
+  assert.equal(contestConfig({ CONTEST_START: '2026-12-08T04:00:00Z', CONTEST_PRIZES_APPROVED: '1' }, T0).scheduled, true);
   assert.equal(contestConfig({ CONTEST_PREVIEW: '1' }, T0).scheduled, true);
 });

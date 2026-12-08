@@ -146,3 +146,11 @@ body.lb:has(#ad) .lb-table thead th { color: var(--muted); } body.lb:has(#ad) .l
 .lb-prizes { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; padding: 0; list-style: none; }
 .lb-prizes li { padding: 8px 10px; border-radius: 10px; background: rgba(13, 79, 82, .08); }
 .lb-prizes b { display: block; }
+
+/* prize pool: always shown, near the top */
+.lb-pool { color: #ffb067; white-space: nowrap; }
+.lb-pay h2 { margin: 0 0 8px; }
+.lb-paylist { max-width: 420px; }
+.lb-table.lb-paylist th, .lb-table.lb-paylist td { padding: 10px 12px; text-align: left; }
+.lb-msg:empty { display: none; }
+.lb-paylist td { font-weight: 900; font-variant-numeric: tabular-nums; color: #ffb067; }
