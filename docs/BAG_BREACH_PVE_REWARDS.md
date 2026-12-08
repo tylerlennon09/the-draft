@@ -1,21 +1,21 @@
-# Bag Breach PvE rewards and holder utility
+# Draft Night real rewards
 
-Read alongside BAG_BREACH_PLAYER_FEEDBACK.md and deliver both in one review branch. Cupsey asked for a reason the token belongs in the game. Keep combat clarity and the first match ahead of the rewards work.
+Read with BAG_BREACH_PLAYER_FEEDBACK.md. Cupsey wants a concrete token tie-in. Replace the cosmetic rewards proposal.
 
-## Ship one free PvE reward loop
+## First event: Bag Bounty
 
-Create a small weekly challenge using the existing Bot 1 match, such as plant with a Runner or defend a planted bag with an Anchor. Put it on the results screen and optionally show it before Play. Completing it earns a named, fixed, non-transferable cosmetic or title such as Site Breaker. Show the requirement upfront and reveal the earned item with a short, skippable animation, sound respecting mute, and a real ticker highlight. Record completion in local match history, prevent duplicate awards, and be honest about browser-local progress. All players can earn the gameplay reward without purchasing a token. Skip points economies, streak pressure, and additional modes.
+Build a free-entry PvE skill contest for a fixed organizer-funded prize pool. Propose a $50 pilot split $30/$15/$5, with cash or a fixed amount of the official project token as options to review. All players get the same seeded lineup and bot challenge. Give each entrant the same number of scored attempts. Rank objective completion first, then time and a published deterministic tie-break. Keep ordinary practice available. Show funded prize amounts, entry deadline, rules, eligibility and payout timing before entry once approved. Use a result reveal that shows the run's score and provisional place. Announce winners after verification. Do not present provisional results as payment.
 
-## Prototype a reason to hold
+Local history and browser-submitted stat totals are not payout evidence. Design server-verified match scoring or replay verification, duplicate-entry controls, dispute handling and a simple organizer review and manual payout workflow. If the budget or current architecture cannot support verified scoring, report that blocker before advertising or funding the event. Keep the review build clearly marked as simulated until verification, funding and applicable contest rules are approved.
 
-Preview one clearly labeled holder perk for the project token: a cosmetic banner on the player's squad and recap, unlocked after completing the same PvE challenge with holder eligibility. Keep gameplay, power and matchmaking equal. Prototype eligibility in fixtures until Socio supplies the exact official Solana mint, approves the perk, and approves any wallet integration. If approved later, verify wallet ownership and token balance read-only with explicit consent. No transfer, custody, spend approval or claim transaction is needed. Keep the perk preview clearly marked as a prototype. Do not use the arbitrary custom draft CA as a holder credential.
+## Token wagers and holder utility
 
-## Launch copy and cost
+Scope an optional project-token wager mode alongside the bounty. Prototype the full flow with test balances only: stake shown before confirmation, matched stakes, result verification, settlement, disconnect, tie, cancellation, and refund. Identify custody, licensing, geofencing, age/eligibility, responsible-play and anti-cheat requirements, plus a viable licensed-provider route if applicable. No live deposits or settlement until qualified counsel reviews the intended jurisdictions and implementation and Socio separately approves. Do not imply that skill alone settles legality.
 
-Describe only available, verified benefits and show the eligibility, duration and limitations beside the benefit. Avoid yield, profit, price appreciation, revenue sharing, automatic token drops, or guaranteed rewards for holding. Use earned cosmetics for the preview. Keep wagers, paid entries, random payouts, tradeable rewards and prize pools out of this build. Any future cash or token prize or wagering plan needs separate review by qualified counsel for the intended jurisdictions, plus approval and published terms before promotion. FTC truth-in-advertising guidance: https://www.ftc.gov/news-events/topics/truth-advertising. Colorado gaming background: https://sbg.colorado.gov/sites/sbg/files/Illegal%20Gambling%20Activities%20News%20Release.pdf.
+For a genuine holder benefit, evaluate an extra project-token bonus for verified holders who place and a separate free-entry community bounty sponsored by the project token treasury. Document eligibility, tradeoffs, and any allocation or cost. Keep purchase or holding requirements off the first contest until reviewed. The official project mint must be supplied and verified before use. No promised yield, appreciation, or payouts merely for holding.
 
-Aim for $0 with existing infrastructure. If money materially improves the experience, bring Socio an itemized $50–$100 total option, ideally for stable preview hosting or polish, with recurring costs called out. The budget is a ceiling for proposals. Get approval before paying, enabling billable services or funding rewards.
+## Budget, claims and preview
 
-## Review
+Propose one budget up to $100 total with prize, fees and hosting separated. Do not spend or enable live payouts based on this brief. Publish only funded and verified prize claims with approved rules and clear restrictions. FTC guidance https://www.ftc.gov/news-events/topics/truth-advertising. Colorado gaming background https://sbg.colorado.gov/sites/sbg/files/Illegal%20Gambling%20Activities%20News%20Release.pdf.
 
-Test win/loss and challenge completion, one-time unlock, repeat match and local history, and holder/nonholder fixtures. Show the winning reveal and the holder perk prototype in a short clip. Keep the current V2 server and Cloudflare tunnel running as-is and use a separate preview for the new branch. Leave production merge and deploy pending Socio's review.
+Keep the existing V2 link running. Use a separate preview. Return a PR, an exact-build link, a contest run and a simulated wager including refund, and a clear list of what must happen before real money goes live. Leave production merge and deploy pending review.
