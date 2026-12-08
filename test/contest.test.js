@@ -1,15 +1,20 @@
 // 24-hour PvE leaderboard: scoring, attempts, cutoff freeze, review and the payout ledger.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreRun, rankRows, SCORING } from '../public/contest-rules.js';
+import { scoreRun, rankRows, SCORING, PRIZE_LAMPORTS, PRIZE_POOL_LAMPORTS, solText } from '../public/contest-rules.js';
 import { adminView, contestConfig, newContest, enter, startRun, finishRun, standings, freeze, simulateCloseout, statusOf, flagRun, clearFlag, disqualify,
-  confirmWinners, submitWallet, confirmWallet, recordPayout, setUnit, publicView, expireRuns, challengeLineups } from '../src/contest.js';
+  confirmWinners, submitWallet, confirmWallet, recordPayout, publicView, expireRuns, challengeLineups, isWallet, logHash } from '../src/contest.js';
 import { freezePool, FROZEN_BOARD } from '../src/pool.js';
 import { arenaRole } from '../public/roles.js';
 
 const H = 3600_000, T0 = Date.parse('2026-12-08T00:00:00Z');
 const WALLET = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+const OTHER = 'GjJyeC1r2RgkuoCWMyPYkCWSGSGLcz266EaAkLA27AhL';
+const PDA = 'GwZBHKZ9r8eDypoMex2REbujYyGddxuf63nDPxASx4q2'; // a bonding-curve PDA: off the ed25519 curve
 const SIG = '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW';
+// the server's replay is stubbed here (test/verify.test.js covers it): each call stands for a run whose replay gave `rep`
+let logN = 0;
+const ran = (rep) => ({ log: { frames: [[++logN]], events: [] }, verify: () => ({ report: rep, anomalies: [], checksMatch: true, steps: 1 }) });
 const win2 = () => ({ winner: 0, rounds: [
   { n: 1, attack: 0, deciding: false, winner: 0, why: 'Site A breached. No defender finished the defuse.', survivors: [3, 2], clockLeft: 0, duration: 70 },
   { n: 2, attack: 1, deciding: false, winner: 0, why: 'Every attacker is out. No plant.', survivors: [2, 0], clockLeft: 30, duration: 60 },
@@ -86,13 +91,13 @@ test('attempts: a started run counts, a new start forfeits the open one, the lim
   const a = enter(c, { name: 'Socio', now: T0 });
   let t = T0 + 1000;
   const r1 = startRun(c, { token: a.token, now: t });
-  finishRun(c, { token: a.token, runId: r1.id, report: win2(), now: t += 200_000 });
-  assert.throws(() => finishRun(c, { token: a.token, runId: r1.id, report: win2(), now: t + 1 }), /already scored/);
+  finishRun(c, { token: a.token, runId: r1.id, ...ran(win2()), now: t += 200_000 });
+  assert.throws(() => finishRun(c, { token: a.token, runId: r1.id, ...ran(win2()), now: t + 1 }), /already scored/);
   const r2 = startRun(c, { token: a.token, now: t += 1000 });
   const r3 = startRun(c, { token: a.token, now: t += 1000 }); // walked away from r2
   assert.equal(r2.state, 'forfeit');
-  assert.throws(() => finishRun(c, { token: a.token, runId: r2.id, report: win2(), now: t + 5 }), /replaced/);
-  finishRun(c, { token: a.token, runId: r3.id, report: loss2(), now: t += 200_000 });
+  assert.throws(() => finishRun(c, { token: a.token, runId: r2.id, ...ran(win2()), now: t + 5 }), /replaced/);
+  finishRun(c, { token: a.token, runId: r3.id, ...ran(loss2()), now: t += 200_000 });
   startRun(c, { token: a.token, now: t += 1 });
   const r5 = startRun(c, { token: a.token, now: t += 1 });
   assert.throws(() => startRun(c, { token: a.token, now: t += 1 }), /all 5/);
@@ -103,9 +108,9 @@ test('attempts: a started run counts, a new start forfeits the open one, the lim
   // a run that is not yours cannot be submitted
   const b = enter(c, { name: 'Cupsey', now: t });
   const rb = startRun(c, { token: b.token, now: t });
-  assert.throws(() => finishRun(c, { token: a.token, runId: rb.id, report: win2(), now: t + 1 }), /not yours/);
+  assert.throws(() => finishRun(c, { token: a.token, runId: rb.id, ...ran(win2()), now: t + 1 }), /not yours/);
   // a malformed report is void and still uses the attempt
-  const v = finishRun(c, { token: b.token, runId: rb.id, report: { rounds: [] }, now: t + 100_000 });
+  const v = finishRun(c, { token: b.token, runId: rb.id, ...ran({ rounds: [] }), now: t + 100_000 });
   assert.equal(v.state, 'void'); assert.equal(standings(c).find((x) => x.name === 'Cupsey').used, 1);
 });
 
@@ -115,21 +120,21 @@ test('the cutoff freezes standings: no entries, starts or submissions after it, 
   const b = enter(c, { name: 'Cupsey', now: T0 });
   const ra = startRun(c, { token: a.token, now: c.endsAt - 300_000 });
   const rb = startRun(c, { token: b.token, now: c.endsAt - 1000 });
-  finishRun(c, { token: a.token, runId: ra.id, report: win2(), now: c.endsAt - 10_000 });
+  finishRun(c, { token: a.token, runId: ra.id, ...ran(win2()), now: c.endsAt - 10_000 });
   assert.equal(statusOf(c, c.endsAt), 'closing');
   assert.ok(freeze(c, c.endsAt + 5)); assert.ok(!freeze(c, c.endsAt + 9));
   assert.equal(statusOf(c, c.endsAt + 10), 'frozen');
   assert.equal(rb.state, 'expired');
-  assert.throws(() => finishRun(c, { token: b.token, runId: rb.id, report: win2(), now: c.endsAt + 20 }), /expired/);
+  assert.throws(() => finishRun(c, { token: b.token, runId: rb.id, ...ran(win2()), now: c.endsAt + 20 }), /expired/);
   assert.throws(() => enter(c, { name: 'Late', now: c.endsAt + 20 }), /closed/);
   assert.throws(() => startRun(c, { token: a.token, now: c.endsAt + 20 }), /closed/);
   assert.deepEqual(c.frozen.map((r) => [r.name, r.wins]), [['Socio', 1], ['Cupsey', 0]]);
 });
 
-test('review: flagged runs block confirmation until cleared or excluded; DQ re-ranks; confirmed top three get test payouts', () => {
-  const c = event({ CONTEST_TOKEN_AMOUNT: '100000', CONTEST_TOKEN_SYMBOL: 'TEST', CONTEST_SOL_AMOUNT: '0.5' }); // organizer test prize settings
+test('review: flagged runs block confirmation until cleared or excluded; DQ re-ranks; confirmed winners get the lamport schedule', () => {
+  const c = event();
   let t = T0 + 1000; const people = ['Socio', 'Cupsey', 'Bot 1', 'Bot 2'].map((name) => enter(c, { name, now: t }));
-  const play = (e, report, secs = 200) => { const r = startRun(c, { token: e.token, now: t += 10 }); return finishRun(c, { token: e.token, runId: r.id, report, now: t += secs * 1000 }); };
+  const play = (e, report, secs = 200) => { const r = startRun(c, { token: e.token, now: t += 10 }); return finishRun(c, { token: e.token, runId: r.id, ...ran(report), now: t += secs * 1000 }); };
   play(people[0], win2()); play(people[0], win2());
   play(people[1], win2());
   play(people[2], win2());
@@ -144,36 +149,72 @@ test('review: flagged runs block confirmation until cleared or excluded; DQ re-r
   assert.equal(c.frozen[0].name, 'Socio', 'excluding the flagged run re-ranks');
   disqualify(c, { entrantId: people[1].id, reason: 'Second entry', now: t });
   const pays = confirmWinners(c, { now: t += 1 });
+  // three qualified: places 1 to 3 are filled, 4 to 10 stay unpaid
   assert.deepEqual(pays.map((p) => p.name), ['Socio', 'Bot 2', 'Bot 1']);
-  assert.ok(pays.every((p) => p.test && p.unit === 'token' && p.amount === 100000 && p.status === 'awaiting_wallet'));
+  assert.deepEqual(pays.map((p) => p.lamports), [1_000_000_000, 500_000_000, 250_000_000]);
+  assert.ok(pays.every((p) => p.test && p.unit === 'sol' && p.status === 'awaiting_wallet'), 'unapproved prizes record test payouts only');
   assert.throws(() => disqualify(c, { entrantId: people[2].id, now: t }), /confirmed/);
-  // wallet: only winners, only valid addresses; payout needs a confirmed address and a real-shaped signature
+  // wallet: only winners, only real wallet addresses
   assert.throws(() => submitWallet(c, { token: people[1].token, address: WALLET, now: t }), /confirmed winners/);
-  assert.throws(() => submitWallet(c, { token: people[0].token, address: '0xabc', now: t }), /not a Solana address/);
+  assert.throws(() => submitWallet(c, { token: people[0].token, address: '0xabc', now: t }), /not a Solana wallet/);
   submitWallet(c, { token: people[0].token, address: WALLET, now: t });
-  assert.throws(() => recordPayout(c, { place: 1, tx: SIG, now: t }), /Confirm the winner/);
+  const pay = (o) => recordPayout(c, { place: 1, tx: SIG, to: WALLET, lamports: 1_000_000_000, now: t, ...o });
+  assert.throws(() => pay(), /Confirm the winner/);
   confirmWallet(c, { place: 1, now: t });
-  assert.throws(() => recordPayout(c, { place: 1, tx: 'nope', now: t }), /signature/);
-  setUnit(c, { place: 1, unit: 'sol', now: t });
-  assert.equal(c.payouts[0].amount, 0.5);
-  const first = recordPayout(c, { place: 1, tx: SIG, now: t });
+  assert.throws(() => pay({ tx: 'nope' }), /signature/);
+  assert.throws(() => pay({ to: OTHER }), /confirmed address/);
+  assert.throws(() => pay({ lamports: 999_999_999 }), /exactly 1000000000 lamports \(1 SOL\)/);
+  assert.throws(() => pay({ lamports: 1 }), /exactly/);
+  assert.throws(() => pay({ lamports: 1e9 + .5 }), /exactly/);
+  const first = pay();
   assert.equal(first.repeated, false); assert.equal(first.payout.status, 'sent');
-  assert.equal(recordPayout(c, { place: 1, tx: SIG, now: t + 5 }).repeated, true, 'same signature again is a no-op');
-  assert.throws(() => recordPayout(c, { place: 1, tx: SIG.replace('5V', '4V'), now: t }), /already recorded/);
-  assert.throws(() => setUnit(c, { place: 1, unit: 'token', now: t }), /Already sent/);
+  assert.equal(pay({ now: t + 5 }).repeated, true, 'same signature again is a no-op');
+  assert.throws(() => pay({ tx: SIG.replace('5V', '4V') }), /already recorded/);
+  // the same signature cannot be recorded for a second place
+  // one wallet collects one place
+  assert.throws(() => submitWallet(c, { token: people[3].token, address: WALLET, now: t }), /another place/);
+  submitWallet(c, { token: people[3].token, address: OTHER, now: t }); confirmWallet(c, { place: 2, now: t });
+  assert.throws(() => recordPayout(c, { place: 2, tx: SIG, to: OTHER, lamports: 500_000_000, now: t }), /another place/);
   assert.equal(c.payouts[0].history.filter((h) => h.status === 'sent').length, 1);
   clearFlag(c, { runId: quick.id, now: t });
+  // every decision is in the audit log, in order
+  assert.deepEqual(c.audit.map((a) => a.action), ['exclude', 'disqualify', 'confirm', 'confirm-wallet', 'payout', 'confirm-wallet', 'clear']);
   const pv = publicView(c, { token: people[0].token, now: t });
-  assert.equal(pv.status, 'confirmed'); assert.equal(pv.me.payout.place, 1); assert.equal(pv.verification, 'simulated');
-  assert.equal(pv.prizes.shown, false, 'players never see unapproved prizes'); assert.equal(pv.prizes.list, undefined); assert.equal(pv.me.payout.amount, undefined); assert.equal(pv.winners[0].amount, undefined);
-  const av = adminView(c, t); assert.equal(av.prizes.list.length, 3); assert.match(av.prizes.list[0].token, /100,000 TEST/); assert.equal(adminView(event(), t).prizes.list[0].token, 'Not set', 'no amount or denomination by default');
+  assert.equal(pv.status, 'confirmed'); assert.equal(pv.me.payout.place, 1); assert.equal(pv.verification, 'replay'); assert.equal(pv.practice, true);
+  assert.equal(pv.prizes.shown, false, 'players never see unapproved prizes'); assert.equal(pv.prizes.list, undefined); assert.equal(pv.me.payout.lamports, undefined); assert.equal(pv.winners[0].lamports, undefined);
+  const av = adminView(c, t); assert.equal(av.prizes.list.length, 10); assert.equal(av.prizes.list[0].sol, '1 SOL'); assert.equal(av.prizes.pool, '2.45 SOL');
 });
 
-test('prize settings: token count and symbol are configurable, SOL can be the unit or switched off, mint stays unapproved', () => {
-  const c = event({ CONTEST_TOKEN_AMOUNT: '250000', CONTEST_TOKEN_SYMBOL: 'TEST', CONTEST_SOL_AMOUNT: '0' });
-  assert.equal(c.prizes.token.amountEach, 250000); assert.equal(c.prizes.sol, null); assert.equal(c.prizes.token.mock, true);
-  assert.match(adminView(c, T0).prizes.list[2].token, /250,000 TEST/); assert.equal(publicView(c, { now: T0 }).prizes.shown, false);
-  const s = event({ CONTEST_PRIZE_UNIT: 'sol', CONTEST_SOL_AMOUNT: '1.25' });
-  assert.equal(s.prizes.unit, 'sol'); assert.equal(adminView(s, T0).prizes.list[0].sol, '1.25 SOL');
-  assert.equal(s.prizes.approved, false); assert.equal(s.verification, 'simulated');
+test('prize schedule: integer lamports, 2.45 SOL in all, shown only once approved and never in preview', () => {
+  assert.deepEqual(PRIZE_LAMPORTS, [1e9, 5e8, 2.5e8, 1e8, 1e8, 1e8, 1e8, 1e8, 1e8, 1e8]);
+  assert.ok(PRIZE_LAMPORTS.every(Number.isSafeInteger));
+  assert.equal(PRIZE_POOL_LAMPORTS, 2_450_000_000);
+  assert.deepEqual([1e9, 5e8, 2.5e8, 1e8, 1, 0].map(solText), ['1 SOL', '0.5 SOL', '0.25 SOL', '0.1 SOL', '0.000000001 SOL', '0 SOL']);
+  assert.equal(event().prizes.approved, false);
+  assert.equal(event({ CONTEST_PRIZES_APPROVED: '1', CONTEST_PREVIEW: '1' }).prizes.approved, false, 'preview is always practice');
+  const live = event({ CONTEST_PRIZES_APPROVED: '1' });
+  assert.equal(live.prizes.approved, true);
+  const pv = publicView(live, { now: T0 + 1 });
+  assert.equal(pv.prizes.shown, true); assert.equal(pv.practice, false); assert.equal(pv.prizes.pool, '2.45 SOL');
+  assert.equal(publicView(event(), { now: T0 + 1 }).prizes.shown, false);
+});
+
+test('wallets: a program-derived address is not a wallet', () => {
+  assert.ok(isWallet(WALLET)); assert.ok(isWallet(OTHER));
+  // the Pump bonding-curve style PDA for a mint is off the curve
+  assert.ok(!isWallet(PDA)); assert.ok(!isWallet('not-an-address'));
+});
+
+test('runs are bound to the event: same inputs twice are flagged, a run from an older challenge is refused', () => {
+  const c = event(); let t = T0 + 1000;
+  const a = enter(c, { name: 'Socio', now: t }), b = enter(c, { name: 'Cupsey', now: t });
+  const log = { frames: [[0, 1, 0, 0, 0, 0, 0, 0]], events: [] }, verify = () => ({ report: win2(), anomalies: [], checksMatch: true, steps: 1 });
+  const ra = startRun(c, { token: a.token, now: t }); finishRun(c, { token: a.token, runId: ra.id, log, verify, now: t += 200_000 });
+  const rb = startRun(c, { token: b.token, now: t }); const fb = finishRun(c, { token: b.token, runId: rb.id, log, verify, now: t += 200_000 });
+  assert.equal(fb.state, 'flagged'); assert.match(fb.score.flags.join(), /Same inputs as run/); assert.equal(fb.logHash, logHash(log));
+  // the browser's own winner is compared, never scored
+  const rc = startRun(c, { token: a.token, now: t }); const fc = finishRun(c, { token: a.token, runId: rc.id, log: { frames: [[1]], events: [] }, report: { winner: 1 }, verify, now: t += 200_000 });
+  assert.equal(fc.score.win, 1); assert.match(fc.score.flags.join(), /different winner/);
+  const rd = startRun(c, { token: a.token, now: t }); rd.seed = 'older';
+  assert.throws(() => finishRun(c, { token: a.token, runId: rd.id, log, verify, now: t + 1 }), /earlier version/);
 });

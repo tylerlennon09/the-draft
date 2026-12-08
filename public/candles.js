@@ -67,7 +67,7 @@ export function sweepDamage(loadout, dist) {
 
 /** Clamp an aim point to the candle's range from the caster. */
 export function clampAim(from, to, range) {
-  const dx = to.x - from.x, dz = to.z - from.z, d = Math.hypot(dx, dz);
+  const dx = to.x - from.x, dz = to.z - from.z, d = Math.sqrt(dx * dx + dz * dz); // not Math.hypot: the same result in every engine (runs are replayed on the server)
   if (d <= range || d === 0) return { x: to.x, z: to.z };
   return { x: from.x + dx / d * range, z: from.z + dz / d * range };
 }

@@ -1,11 +1,27 @@
-// Bag Breach 24-hour PvE leaderboard: the published rules. Pure, shared by the server (which scores every run
-// itself from the round results) and the pages (which show the same numbers). Tune here, nowhere else.
+// Bag Breach 24-hour PvE leaderboard: the published rules. Pure, shared by the server (which replays every run's
+// inputs and scores the rounds it gets) and the pages (which show the same numbers). Tune here, nowhere else.
 //
 // A scored run is one full Bag Breach match against Bot 1 with the event's fixed lineups and seed: round 1 you
 // attack, round 2 you defend, and a split plays one short deciding round (public/breach-rules.js).
 import { newMatch, recordRound, nextRound, TIMING } from './breach-rules.js';
 
-export const RULES_VERSION = 'bag-breach-pve-1';
+export const RULES_VERSION = 'bag-breach-pve-2';
+
+/**
+ * The SOL schedule, in integer lamports (1 SOL = 1,000,000,000 lamports): 1st 1 SOL, 2nd 0.5, 3rd 0.25, 4th to 10th
+ * 0.1 each, 2.45 SOL in all before network fees. Places nobody qualifies for stay unpaid. Shown to players only once
+ * the organizer has funded the pool and approved the rules and eligibility.
+ */
+export const PRIZE_LAMPORTS = Object.freeze([1_000_000_000, 500_000_000, 250_000_000, ...Array(7).fill(100_000_000)]);
+export const PRIZE_POOL_LAMPORTS = PRIZE_LAMPORTS.reduce((a, b) => a + b, 0);
+/** Lamports as SOL text without floating point, for example 250000000 → "0.25 SOL". */
+export function solText(lamports) {
+  if (!Number.isSafeInteger(lamports) || lamports < 0) return 'Not set';
+  const whole = Math.floor(lamports / 1e9), frac = String(lamports % 1e9).padStart(9, '0').replace(/0+$/, '');
+  return `${whole}${frac ? `.${frac}` : ''} SOL`;
+}
+const ORD = ['1st', '2nd', '3rd'];
+export const placeName = (n) => ORD[n - 1] ?? `${n}th`;
 
 export const SCORING = Object.freeze({
   roundWin: 100,      // each round your squad wins
@@ -16,7 +32,7 @@ export const SCORING = Object.freeze({
 });
 
 export const RANKING_TEXT = [
-  'Wins (most first). Results are simulated: they come from the browser and are not verified on the server yet',
+  "Wins (most first). The server works out every result by replaying the run's inputs; nothing the browser reports is scored",
   'Objective points across your scored runs (most first)',
   'Best single run (most points first)',
   'Earliest time you reached your final total',
@@ -29,7 +45,8 @@ export const RULE_LINES = [
   'Every entrant gets the same number of scored runs. A run counts the moment it starts: leaving, closing the tab or letting it expire scores it as a loss with 0 points.',
   'Runs must finish before the cutoff. A run still open at the cutoff does not count.',
   'Practice in a normal draft any time. Practice never touches the leaderboard.',
-  'At the cutoff the standings freeze. The organizer reviews flagged results before confirming the top three.',
+  'At the cutoff the standings freeze. The organizer reviews flagged results (runs the replay disagreed with, inputs that look scripted, the same inputs on two entries) before confirming the final standings.',
+  'One entry per person. An entry is a display name and a token kept in this browser; the organizer may disqualify duplicate or shared entries.',
   'This is a practice event with no live prizes.',
 ];
 
@@ -104,10 +121,3 @@ export function rankRows(rows) {
   return out;
 }
 
-/** Organizer-only amount text in the prize's own units, no USD (for example "250 TEST" or "1.25 SOL"); "Not set" when unset. */
-export function prizeText(unit, amount, symbol) {
-  const n = Number(amount);
-  if (!Number.isFinite(n) || n <= 0) return 'Not set';
-  const shown = n.toLocaleString('en-US', { maximumFractionDigits: 9 });
-  return unit === 'sol' ? `${shown} SOL` : symbol ? `${shown} ${symbol}` : `${shown} (no unit chosen)`;
-}

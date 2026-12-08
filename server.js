@@ -66,7 +66,7 @@ const body = (req, max = 8192) => new Promise((ok, bad) => { let d = ''; req.on(
 const getRoom = (id) => rooms.get(id) ?? (() => { throw new GameError(404, 'no_room', 'Room not found. It may have expired.'); })();
 
 async function api(req, res, url) {
-  if (url.pathname.startsWith('/api/contest')) return contest.handle(req, res, url, { send, body: (r) => body(r, 16384), ip: clientIp(req) });
+  if (url.pathname.startsWith('/api/contest')) return contest.handle(req, res, url, { send, body: (r, max = 16384) => body(r, max), ip: clientIp(req) });
   const parts = url.pathname.split('/').filter(Boolean); // api, rooms, :id, action
   if (req.method === 'GET' && url.pathname === '/api/board') {
     const { mode, status, updatedAt, version, pricesFrom, pricesTo, capMetric, cards } = freezePool('home', now());

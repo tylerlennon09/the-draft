@@ -1,28 +1,44 @@
-// Preview only: fill the leaderboard with test entrants and scored runs, so standings, the cutoff freeze, review
-// and the payout ledger can be walked through without real players. Never loaded unless CONTEST_PREVIEW=1.
+// Preview only: fill the leaderboard with test entrants whose scored runs are real matches, played here by a small
+// scripted player through the same arena simulation and replayed by the server like any other run. Lets the
+// standings, the cutoff freeze, review and the payout ledger be walked through without real players. Never loaded
+// unless CONTEST_PREVIEW=1 (and by the tests).
+import { createArena, cleanFrame } from '../public/arena-sim.js';
+import { seededRng, SIM_STEP } from '../public/breach-rules.js';
 import { enter, startRun, finishRun, statusOf } from './contest.js';
 
-const SIDE_ORDER = (n, kept) => (n === 1 ? 0 : n === 2 ? 1 : kept);
-
-/** A plausible finished run: rounds that follow the match rules, with outcomes from a small seeded generator. */
-export function testReport(rng) {
-  const rounds = []; let score = [0, 0]; const kept = [0, 0];
-  for (let n = 1; n <= 3; n++) {
-    if (n === 3 && score[0] !== score[1]) break;
-    const attack = n < 3 ? SIDE_ORDER(n) : kept[0] !== kept[1] ? (kept[0] > kept[1] ? 0 : 1) : rounds[0].winner;
-    const winner = rng() < .55 ? 0 : 1;
-    const def = 1 - attack;
-    const kinds = winner === attack ? ['breached', 'defenders-out'] : ['attackers-out', 'time', 'defused'];
-    const kind = kinds[Math.floor(rng() * kinds.length)];
-    const s = [1 + Math.floor(rng() * 4), 1 + Math.floor(rng() * 4)];
-    if (kind === 'defenders-out') s[def] = 0;
-    if (kind === 'attackers-out') s[attack] = 0;
-    const why = { breached: 'Site A breached. No defender finished the defuse.', 'defenders-out': 'Every defender is out before the plant.', 'attackers-out': 'Every attacker is out. No plant.', time: 'Time ran out before a plant.', defused: 'Bag defused at Site B.' }[kind];
-    const clockLeft = kind === 'breached' || kind === 'time' ? 0 : Math.floor(rng() * (kind === 'defused' ? 20 : 50));
-    rounds.push({ n, attack, deciding: n === 3, winner, why, survivors: s, clockLeft, duration: 40 + Math.floor(rng() * 50) });
-    score[winner]++; kept[0] += s[0]; kept[1] += s[1];
+/**
+ * A scripted player: stays with the squad, shoots the nearest enemy in range, carries the bag to Site A and holds the
+ * action key on it, defuses a planted bag, and now and then switches coins, gives an order, taps attack, casts its
+ * candle or passes. Wins about half its matches. Returns the finished arena and its log.
+ */
+export function playScripted({ lineups, seed, inputSeed = 'p1', touch = false, maxSteps = 60 * 60 * 20 }) {
+  const sim = createArena({ teams: lineups, seed, touch, record: true });
+  const r = seededRng(inputSeed);
+  sim.start();
+  let held = cleanFrame([]), steps = 0;
+  const A = { x: 17.5, z: r() < .5 ? -11.5 : 11.5 };
+  while (!sim.match.over && steps < maxSteps) {
+    if (sim.halted) { sim.event(['next']); continue; }
+    const me = sim.me;
+    if (steps % 6 === 0 && me?.alive) {
+      const foe = sim.enemiesOf(me).filter((e) => e.alive).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
+      const fight = foe && foe.pos.distanceTo(me.pos) < 9 ? foe : null;
+      const ally = sim.living(0).filter((u) => u !== me).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
+      const bag = sim.bag, carrying = sim.round.attack === 0 && bag.carrier === me, defusing = sim.round.attack === 1 && bag.state === 'planted';
+      const goal = carrying ? A : defusing ? bag.pos : ally && ally.pos.distanceTo(me.pos) > 2.5 ? ally.pos : null;
+      const d = goal ? Math.hypot(goal.x - me.pos.x, goal.z - me.pos.z) : 0;
+      const act = (carrying && d < 2) || (defusing && d < 1.2);
+      const go = goal && !act && !fight && d > 1.2;
+      held = [go ? (goal.x - me.pos.x) / d : 0, go ? (goal.z - me.pos.z) / d : 0, fight ? 1 : 0, fight ? fight.pos.x : 0, fight ? fight.pos.z : 0, fight ? 1 : 0, act ? 1 : 0];
+      if (r() < .003) sim.event(['sw', Math.floor(r() * 5)]);
+      if (r() < .005) sim.event(['ord', 'escort', me.pos.x + 4, me.pos.z, r() < .5 ? 1 : 0, 0]);
+      if (fight && r() < .1) sim.event(['tap']);
+      if (fight && r() < .03) sim.event(['candle']);
+      if (r() < .002) sim.event(['pass']);
+    }
+    sim.step(held); steps++;
   }
-  return { rounds, winner: score[0] > score[1] ? 0 : 1 };
+  return { sim, log: JSON.parse(JSON.stringify(sim.log)), seconds: sim.steps * SIM_STEP };
 }
 
 export function seedTestEntrants(c, now, count = 12) {
@@ -37,13 +53,11 @@ export function seedTestEntrants(c, now, count = 12) {
     e.test = true;
     const runs = 1 + Math.floor(rng() * c.attempts);
     let t = Math.min(now - 1000, t0);
-    for (let r = 0; r < runs; r++) {
+    for (let n = 0; n < runs; n++) {
       const run = startRun(c, { token: e.token, now: t });
-      const rep = testReport(rng);
-      // a few runs carry a round shorter than the rules allow, so the organizer review has flags to work through
-      if (k % 4 === 2 && r === runs - 1) rep.rounds[0].duration = 8;
-      t += rep.rounds.reduce((s, x) => s + x.duration, 0) * 1000 + 15_000;
-      finishRun(c, { token: e.token, runId: run.id, report: rep, now: Math.min(t, now) });
+      const { log, seconds } = playScripted({ lineups: c.lineups, seed: run.seed, inputSeed: `${c.id}:${e.id}:${n}` });
+      t += Math.ceil(seconds + 15) * 1000;
+      try { finishRun(c, { token: e.token, runId: run.id, log, now: Math.max(run.issuedAt + Math.ceil(seconds + 5) * 1000, Math.min(t, now)) }); } catch { /* an unfinished scripted match stays open and expires */ }
     }
     made++;
   }
