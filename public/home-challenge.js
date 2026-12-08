@@ -67,6 +67,10 @@ function start() {
     const rows = topFive(view.board);
     $('#hc-board').innerHTML = rows.map((r) => `<tr${r.me ? ' class="me"' : ''}><td>${r.rank}</td><th scope="row">${esc(r.name)}${r.me ? ' <small>you</small>' : ''}</th><td>${r.wins}</td><td>${r.points}</td></tr>`).join('');
     table.hidden = !rows.length;
+    // until there are standings to show, the panel lists what each place pays
+    const pz = $('#hc-prizes'), payRows = view.prizes?.rows ?? [];
+    pz.innerHTML = payRows.map((r) => `<li><span>${esc(r.place)}</span><b>${esc(r.prize)}</b></li>`).join('');
+    pz.hidden = !!rows.length || !payRows.length;
     const n = view.entrants ?? 0, who = `${n} ${n === 1 ? 'player has' : 'players have'} played`;
     state.textContent = failures ? 'Offline · showing the last update'
       : rows.length ? who
