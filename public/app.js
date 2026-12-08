@@ -105,17 +105,6 @@ async function loadResumeSeats() {
 }
 addEventListener('pageshow', (event) => { if (event.persisted && !$('#v-home').hidden) loadResumeSeats(); });
 
-/** The 24-hour challenge in one line on Home: time left and the prize per winning spot. */
-async function loadContestTeaser() {
-  try {
-    const r = await fetch('/api/contest'); if (!r.ok) return; const c = await r.json();
-    const left = c.endsAt - c.serverNow, h = Math.floor(left / 3600_000), m = Math.floor(left % 3600_000 / 60_000);
-    const a = $('#home-contest');
-    a.innerHTML = c.status === 'live' ? `<b>24-hour challenge</b> · ${h}h ${m}m left · top 3 each win ${esc(c.prizes.list[0].token)}${c.prizes.tokenMock ? ' <span class="mock">mock prize</span>' : ''} · free entry →`
-      : c.status === 'upcoming' ? `<b>24-hour challenge</b> opens soon · free entry →` : `<b>24-hour challenge</b> · standings ${c.status === 'confirmed' ? 'confirmed' : 'frozen for review'} →`;
-    a.hidden = false;
-  } catch { /* the teaser is optional */ }
-}
 function homeHistory() {
   let list = []; try { list = JSON.parse(localStorage.getItem('bb:history') || '[]'); } catch {}
   const btn = $('#home-history'); btn.hidden = !list.length;
@@ -123,7 +112,7 @@ function homeHistory() {
     const when = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     $('#hh-list').innerHTML = list.map((h) => `<li class="${h.won ? 'won' : 'lost'}"><div class="h-top"><b>${h.won ? 'Win' : 'Loss'} ${h.score?.[0] ?? 0}–${h.score?.[1] ?? 0}</b><small>${esc(when(h.at))} · ${h.kind === 'scored' ? 'scored run' : h.kind === 'practice' ? 'practice' : 'solo'}</small></div>
       <div class="h-squad">${(h.squad ?? []).map((c) => c.art ? `<img src="${esc(c.art)}" alt="$${esc(c.t)}" title="$${esc(c.t)}">` : `<span title="$${esc(c.t)}">${esc(String(c.t).slice(0, 3))}</span>`).join('')}</div>
-      <p>${esc(h.mvp?.line ?? '')}</p></li>`).join('');
+      <p>${esc(h.mvp?.line ?? '')}${h.plays ? ` · ${h.plays} play${h.plays === 1 ? '' : 's'} that counted` : ''}</p></li>`).join('');
     openDialog($('#home-history-d'));
   };
 }
@@ -222,7 +211,7 @@ $('#ca-play').onclick = () => { closeDialog($('#ca-sheet')); startSolo(); };
 // ---------------- routing ----------------
 async function boot() {
   const m = location.pathname.match(/^\/r\/([A-Za-z0-9x]+)/);
-  if (!m) { show('v-home'); initReplay(); loadResumeSeats(); loadContestTeaser(); homeHistory(); paintSetupNote(); return; }
+  if (!m) { show('v-home'); initReplay(); loadResumeSeats(); homeHistory(); paintSetupNote(); return; }
   S.roomId = m[1];
   S.token = sessionStorage.getItem(tokenKey(S.roomId));
   const invite = new URLSearchParams(location.search).get('i');
@@ -388,7 +377,7 @@ function renderBoard() {
       ${art(c)}
       <span class="card-main"><b>$${esc(c.ticker)}</b></span>
       <span class="card-chips">${roleChip(c.role)}${tierChip(c)}</span>
-      <span class="card-trait">${esc(r.short)} · <span class="card-atk">${esc(t.short)}</span></span>
+      <span class="card-trait">${esc(r.short)} · <span class="card-atk">${esc(t.short)}</span></span><span class="card-job"><b>In match</b> ${esc(r.job)}</span>
       <span class="card-mkt">${c.source === 'custom-ca' ? '<span class="ca-badge">Added by CA</span> ' : ''}${c.stats?.cap ? `cap ${esc(c.stats.cap)}` : 'cap unknown'}</span>
       ${p ? `<span class="stamp">${esc(youOrName(p.side))} · #${p.n}${p.auto ? ' auto' : ''}</span>` : ''}
     </button>`;
@@ -416,7 +405,7 @@ function detailHtml(c) {
   const r = arenaRole(c.role), s = S.s, p = s.picks.find((x) => x.cardId === c.id);
   const st = c.stats ?? {};
   return `<div class="dt-head">${art(c, 'big')}<div><p class="kicker">${p ? `${esc(youOrName(p.side))} · pick #${p.n}` : 'On the board'}</p><h3>$${esc(c.ticker)}</h3><p class="muted">${esc(c.name)}</p></div></div>
-    <p class="dt-role">${roleChip(c.role)} <span>${esc(r.trait)}</span></p>
+    <p class="dt-role">${roleChip(c.role)} <span>${esc(r.trait)}</span></p><p class="dt-job"><b>In match</b> ${esc(r.job)}</p>
     ${bars(c.role)}
     <div class="dt-tier t-${tierOf(c).id}"><p>${tierChip(c)} <b>${esc(tierOf(c).label)}</b></p><p>${esc(tierOf(c).preview)}</p><p class="tradeoff"><b>Tradeoff</b> ${esc(tierOf(c).tradeoff)}</p></div>
     <dl class="dt-mkt">${st.cap ? `<div><dt>Cap</dt><dd>${esc(st.cap)}</dd></div>` : '<div><dt>Cap</dt><dd>Unknown</dd></div>'}${st.price ? `<div><dt>Price</dt><dd>${esc(st.price)}</dd></div>` : ''}${st.liquidity ? `<div><dt>Liquidity</dt><dd>${esc(st.liquidity)}</dd></div>` : ''}${st.change ? `<div><dt>24h</dt><dd>${esc(st.change)}</dd></div>` : ''}</dl>
@@ -516,7 +505,7 @@ $('#copy-invite').onclick = async () => {
 function fiveHtml(side) {
   const s = S.s; const cards = s.lineups[side];
   return `<section class="five-team ${side === s.side ? 'me' : 'them'}"><h2>${side === s.side ? 'Your Starting Five' : `${esc(nameOf(side))}'s Starting Five`}</h2>
-    <ol>${cards.map((c) => { const r = arenaRole(c.role), t = tierOf(c); return `<li>${art(c)}<div><b>${esc(c.ticker)}${c.source === 'custom-ca' ? ' <span class="ca-badge">CA</span>' : ''}</b><span class="card-chips">${roleChip(c.role)}${tierChip(c)}</span><small>${esc(r.short)} · ${esc(t.short)}</small><small class="tradeoff">${esc(t.tradeoff)}</small><small class="muted">cap ${esc(c.stats?.cap ?? 'unknown')} · pick #${c.pickNo}</small></div></li>`; }).join('')}</ol></section>`;
+    <ol>${cards.map((c) => { const r = arenaRole(c.role), t = tierOf(c); return `<li>${art(c)}<div><b>${esc(c.ticker)}${c.source === 'custom-ca' ? ' <span class="ca-badge">CA</span>' : ''}</b><span class="card-chips">${roleChip(c.role)}${tierChip(c)}</span><small>${esc(r.short)} · ${esc(t.short)}</small><small class="job"><b>In match</b> ${esc(r.job)}</small><small class="tradeoff">${esc(t.tradeoff)}</small><small class="muted">cap ${esc(c.stats?.cap ?? 'unknown')} · pick #${c.pickNo}</small></div></li>`; }).join('')}</ol></section>`;
 }
 function renderFive() {
   const s = S.s;
@@ -526,7 +515,7 @@ function renderFive() {
   $('#role-grid').innerHTML = ROLE_KEYS.map((k) => {
     const r = ARENA_ROLES[k]; const a = mine.filter((x) => x === k).length, b = theirs.filter((x) => x === k).length;
     const sample = Object.entries({ Caller: 'Runner', Threat: 'Entry', Bruiser: 'Brawler', Anchor: 'Anchor', Striker: 'Marksman' }).find(([, v]) => v === k)[0];
-    return `<article class="role-card"><h3>${roleChip(sample)}</h3><p>${esc(r.trait)}</p>${bars(sample)}<p class="have">Yours: ${a} · Theirs: ${b}</p></article>`;
+    return `<article class="role-card"><h3>${roleChip(sample)}</h3><p class="dt-job"><b>In match</b> ${esc(r.job)}</p><p>${esc(r.trait)}</p>${bars(sample)}<p class="have">Yours: ${a} · Theirs: ${b}</p></article>`;
   }).join('');
   $('#five-sub').textContent = s.solo ? `You vs ${nameOf(1 - s.side)} · both lineups locked` : `${nameOf(0)} vs ${nameOf(1)} · both lineups locked`;
   $('#enter').textContent = s.solo ? 'Enter Bag Breach' : 'Practice Bag Breach';

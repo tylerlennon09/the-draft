@@ -3,26 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f6f4ee">
-<title>Bag Breach 24-hour challenge · Draft Night</title>
+<meta name="theme-color" content="#0d4f52">
+<title>24-hour challenge (practice) · Bag Breach</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/leaderboard.css">
 </head>
 <body class="lb">
 <header class="lb-nav">
-  <a class="home-brand" href="/"><span aria-hidden="true"></span>Draft Night</a>
-  <nav aria-label="Main navigation"><a href="/">Home</a><a href="#rules">Rules</a></nav>
+  <a class="home-brand" href="/"><span aria-hidden="true"></span>Bag Breach</a>
+  <nav aria-label="Main navigation"><a href="/">Play</a><a href="#rules">Rules</a></nav>
 </header>
 
 <main class="lb-wrap">
-  <p class="lb-sim" id="sim" hidden><b>Simulated standings.</b> Results come from the player's browser and are not verified on the server yet. Prize amounts are mock values until the organizer approves the token mint and a funded pool. Nothing is paid from this preview.</p>
-
   <section class="lb-hero" aria-labelledby="lb-title">
-    <div>
-      <p class="kicker">Bag Breach · free entry</p>
+    <div class="lb-title">
+      <p class="lb-status" id="status-pill">Practice event · no live prizes</p>
       <h1 id="lb-title">24-hour challenge</h1>
-      <p class="lb-lede">Same lineups, same seeded Bot 1, same number of scored runs for everyone. Most wins takes it.</p>
+      <p class="lb-lede">Same lineups, same seeded Bot 1, same number of scored runs for everyone. Most wins tops the board.</p>
     </div>
     <div class="lb-clock" id="clock" role="timer" aria-live="off">
       <small id="clock-label">Time left</small>
@@ -31,23 +29,18 @@
     </div>
   </section>
 
-  <section class="lb-prizes" aria-labelledby="prizes-title">
-    <h2 id="prizes-title">Prizes <small id="prize-note"></small></h2>
-    <ol class="lb-places" id="places"></ol>
-  </section>
-
   <section class="lb-me" id="me" aria-labelledby="me-title">
-    <h2 id="me-title">You</h2>
+    <h2 id="me-title" class="sr">You</h2>
     <form id="f-join" class="lb-join" hidden>
       <label for="join-name">Name on the board</label>
       <div class="lb-row"><input id="join-name" maxlength="20" autocomplete="nickname" placeholder="Your name" required><button class="btn primary" type="submit">Join free</button></div>
-      <p class="muted">No wallet, purchase or token is needed to enter. Your entry is kept in this browser.</p>
+      <p class="muted">Free. No wallet, purchase or token is needed. Your entry is kept in this browser.</p>
     </form>
     <div id="me-body" hidden></div>
     <p class="lb-msg" id="me-msg" role="status" aria-live="polite"></p>
   </section>
 
-  <section class="lb-board" aria-labelledby="board-title">
+<section class="lb-board" aria-labelledby="board-title">
     <h2 id="board-title">Standings <small id="board-state"></small></h2>
     <div class="lb-table-wrap">
       <table class="lb-table">
@@ -71,13 +64,8 @@
     <ul id="scoring"></ul>
     <h3>Ranking and tiebreak</h3>
     <ol id="ranking"></ol>
-    <h3>Winners and payouts</h3>
-    <ul>
-      <li>The top three entrants with at least one win place. Each place wins the same prize.</li>
-      <li>At the cutoff the standings freeze. The organizer reviews flagged runs, then confirms winners.</li>
-      <li>Winners paste a Solana public address here. You never sign, approve or connect a wallet.</li>
-      <li>Prizes are sent by hand from tokens the organizer already holds, in the prize's own units. Each payout is listed with its transaction signature.</li>
-    </ul>
+    <h3>Prizes</h3>
+    <p class="lb-sim" id="sim">This is a practice event with no live prizes. Standings are simulated: results come from each player's browser and are not verified on the server yet. If a prized event is ever approved, its prizes and payout rules are published here before it opens.</p>
     <p class="muted" id="rules-version"></p>
   </section>
 </main>

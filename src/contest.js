@@ -22,8 +22,9 @@ export const PLACES = 3;
  * Event settings from the environment. Preview defaults: a 24-hour window starting at the top of the current
  * UTC hour, 5 scored runs, three equal mock awards of 100,000 project tokens, SOL as a separate mock option.
  *   CONTEST_START (ISO, UTC)  CONTEST_HOURS (24)  CONTEST_ATTEMPTS (5)
- *   CONTEST_TOKEN_AMOUNT (100000)  CONTEST_TOKEN_SYMBOL ('project tokens')  CONTEST_TOKEN_MINT (unset = not approved)
- *   CONTEST_SOL_AMOUNT (0.5, 0 turns the SOL option off)  CONTEST_PRIZE_UNIT ('token' | 'sol')
+ *   Test prize settings for organizers only (players never see them while prizes are unapproved, which is always, in code):
+ *   CONTEST_TOKEN_AMOUNT (unset = none)  CONTEST_TOKEN_SYMBOL (unset = no unit chosen)  CONTEST_TOKEN_MINT (unset = not approved)
+ *   CONTEST_SOL_AMOUNT (unset/0 = off)  CONTEST_PRIZE_UNIT ('token' | 'sol')
  *   (verification is always 'simulated' until server replay exists: there is no switch to turn it on)
  */
 export function contestConfig(env = process.env, now = Date.now()) {
@@ -31,7 +32,7 @@ export function contestConfig(env = process.env, now = Date.now()) {
   const hours = Number(env.CONTEST_HOURS) > 0 ? Number(env.CONTEST_HOURS) : 24;
   const startsAt = Number.isFinite(start) ? start : Math.floor(now / HOUR) * HOUR;
   const id = `pve-${new Date(startsAt).toISOString().slice(0, 13).replace(/[-T:]/g, '')}`;
-  const tokenAmount = Number(env.CONTEST_TOKEN_AMOUNT ?? 100000), solAmount = Number(env.CONTEST_SOL_AMOUNT ?? 0.5);
+  const tokenAmount = Number(env.CONTEST_TOKEN_AMOUNT ?? 0) || 0, solAmount = Number(env.CONTEST_SOL_AMOUNT ?? 0) || 0;
   const mint = isMint(env.CONTEST_TOKEN_MINT) ? env.CONTEST_TOKEN_MINT : null;
   return {
     id, name: 'Bag Breach 24-hour challenge', rulesVersion: RULES_VERSION,
@@ -40,7 +41,7 @@ export function contestConfig(env = process.env, now = Date.now()) {
     verification: 'simulated', // results are browser-reported; see docs/BAG_BREACH_LEADERBOARD.md
     prizes: {
       places: PLACES, unit: env.CONTEST_PRIZE_UNIT === 'sol' && solAmount > 0 ? 'sol' : 'token',
-      token: { amountEach: tokenAmount, symbol: String(env.CONTEST_TOKEN_SYMBOL || 'project tokens').slice(0, 24), mint, mock: !mint },
+      token: { amountEach: tokenAmount, symbol: String(env.CONTEST_TOKEN_SYMBOL || '').slice(0, 24), mint, mock: !mint },
       sol: solAmount > 0 ? { amountEach: solAmount, mock: true } : null,
       // amounts stay mock until the organizer approves the mint and the funded pool (docs/BAG_BREACH_PVE_REWARDS.md)
       approved: false,
@@ -273,6 +274,7 @@ export function prizeList(c) {
   }));
 }
 
+const prizesOut = (c) => ({ shown: true, list: prizeList(c), unit: c.prizes.unit, tokenMint: c.prizes.token.mint, tokenMock: c.prizes.token.mock, approved: c.prizes.approved, solOption: !!c.prizes.sol });
 export function publicView(c, { token, now }) {
   const st = statusOf(c, now);
   const live = st === 'live' || st === 'upcoming';
@@ -283,7 +285,8 @@ export function publicView(c, { token, now }) {
   return {
     id: c.id, name: c.name, status: st, serverNow: now, startsAt: c.startsAt, endsAt: c.endsAt, frozenAt: c.frozenAt, closeoutSimulated: !!c.closeoutSimulated,
     attempts: c.attempts, rulesVersion: c.rulesVersion, seed: c.seed, verification: c.verification,
-    prizes: { list: prizeList(c), unit: c.prizes.unit, tokenMint: c.prizes.token.mint, tokenMock: c.prizes.token.mock, approved: c.prizes.approved, solOption: !!c.prizes.sol },
+    // players see prizes only once they are approved (never, in this build): until then it is a practice event
+    prizes: c.prizes.approved ? prizesOut(c) : { shown: false, approved: false },
     lineups: c.lineups.map((five) => five.map(({ id, ticker, name, art, role, tier, colors, glyph, live: l }) => ({ id, ticker, name, art, role, tier, colors, glyph, mint: l?.mint ?? null }))),
     board: rows.slice(0, 50).map(({ rank, name, wins, points, best, used, flagged, id }) => ({ rank, name, wins, points, best, used, flagged, me: !!e && id === e.id })),
     entrants: rows.length,
@@ -291,9 +294,9 @@ export function publicView(c, { token, now }) {
       id: e.id, name: e.name, rank: meRow?.rank ?? null, wins: meRow?.wins ?? 0, points: meRow?.points ?? 0, used: mineRuns.length, left: Math.max(0, c.attempts - mineRuns.length),
       open: mineRuns.find((r) => r.state === 'open')?.id ?? null,
       runs: mineRuns.map((r) => ({ id: r.id, n: r.n, state: r.state, win: r.score?.win ?? 0, points: r.score?.points ?? 0, closedAt: r.closedAt ?? null })),
-      payout: c.payouts.find((p) => p.entrantId === e.id) ? (({ place, unit, amount, wallet, walletConfirmed, status, test }) => ({ place, unit, amount, wallet, walletConfirmed, status, test }))(c.payouts.find((p) => p.entrantId === e.id)) : null,
+      payout: c.payouts.find((p) => p.entrantId === e.id) ? (({ place, unit, amount, wallet, walletConfirmed, status, test }) => ({ place, wallet, walletConfirmed, status, test, ...(c.prizes.approved ? { unit, amount } : {}) }))(c.payouts.find((p) => p.entrantId === e.id)) : null,
     } : null,
-    winners: c.review.confirmedAt ? c.payouts.map(({ place, name, unit, amount, status, test }) => ({ place, name, unit, amount, status, test })) : null,
+    winners: c.review.confirmedAt ? c.payouts.map(({ place, name, unit, amount, status, test }) => ({ place, name, status, test, ...(c.prizes.approved ? { unit, amount } : {}) })) : null,
     live,
   };
 }
@@ -301,6 +304,7 @@ export function publicView(c, { token, now }) {
 export function adminView(c, now) {
   return {
     ...publicView(c, { token: null, now }),
+    prizes: prizesOut(c), // organizers see the test prize settings
     board: (c.frozen ?? standings(c)).map((r) => ({ ...r, dq: c.review.dq[r.id] ?? null })),
     disqualified: Object.entries(c.review.dq).map(([id, d]) => ({ id, name: c.entrants.find((e) => e.id === id)?.name, ...d })),
     runs: c.runs.map(({ id, entrantId, n, state, issuedAt, closedAt, score }) => ({ id, entrantId, name: c.entrants.find((e) => e.id === entrantId)?.name, n, state, issuedAt, closedAt, win: score?.win ?? 0, points: score?.points ?? 0, flags: score?.flags ?? [], errors: score?.errors ?? [], review: c.review.flags[id] ?? null })),

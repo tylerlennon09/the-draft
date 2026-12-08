@@ -30,7 +30,7 @@ async function open() {
 
 function paint() {
   const frozen = !!v.frozenAt, confirmed = !!v.review.confirmedAt;
-  $('#ad-sim').innerHTML = `<b>${v.verification === 'verified' ? 'Verified results.' : 'Simulated results.'}</b> ${v.verification === 'verified' ? '' : 'Runs are scored by the server from browser-reported round results; there is no server replay yet. '}Prize amounts are ${v.prizes.approved ? 'approved' : '<b>mock</b> until the mint and funded pool are approved'}. ${v.preview ? 'This is a preview server: test entrants and test payouts only.' : ''}`;
+  $('#ad-sim').innerHTML = `<b>${v.verification === 'verified' ? 'Verified results.' : 'Simulated results.'}</b> ${v.verification === 'verified' ? '' : 'Runs are scored by the server from browser-reported round results; there is no server replay yet. '}Prize settings are ${v.prizes.approved ? 'approved' : '<b>test only</b> and never shown to players: this is a practice event with no live prizes'}. ${v.preview ? 'This is a preview server: test entrants and test payouts only.' : ''}`;
   $('#st-line').textContent = `${v.status} · ${v.entrants} entrants · cutoff ${when(v.endsAt)}${v.closeoutSimulated ? ' (simulated)' : ''}${frozen ? ` · frozen ${when(v.frozenAt)}` : ''}${confirmed ? ` · winners confirmed ${when(v.review.confirmedAt)}` : ''}`;
   $('#preview-tools').hidden = !v.preview;
   $('[data-act="closeout"]').disabled = frozen;

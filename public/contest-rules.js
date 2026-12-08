@@ -16,7 +16,7 @@ export const SCORING = Object.freeze({
 });
 
 export const RANKING_TEXT = [
-  'Wins (most first). Only server-verified wins count once verification is live; this preview is simulated',
+  'Wins (most first). Results are simulated: they come from the browser and are not verified on the server yet',
   'Objective points across your scored runs (most first)',
   'Best single run (most points first)',
   'Earliest time you reached your final total',
@@ -29,7 +29,8 @@ export const RULE_LINES = [
   'Every entrant gets the same number of scored runs. A run counts the moment it starts: leaving, closing the tab or letting it expire scores it as a loss with 0 points.',
   'Runs must finish before the cutoff. A run still open at the cutoff does not count.',
   'Practice in a normal draft any time. Practice never touches the leaderboard.',
-  'At the cutoff the standings freeze. The organizer reviews flagged results before confirming winners.',
+  'At the cutoff the standings freeze. The organizer reviews flagged results before confirming the top three.',
+  'This is a practice event with no live prizes.',
 ];
 
 /** Why a round ended, from the arena's own wording (breach-rules.js). */
@@ -103,9 +104,10 @@ export function rankRows(rows) {
   return out;
 }
 
-/** Native-unit amount text, no USD: 100,000 project tokens, 0.5 SOL. */
+/** Organizer-only amount text in the prize's own units, no USD (for example "250 TEST" or "1.25 SOL"); "Not set" when unset. */
 export function prizeText(unit, amount, symbol) {
   const n = Number(amount);
-  const shown = Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: 9 }) : '?';
-  return unit === 'sol' ? `${shown} SOL` : `${shown} ${symbol || 'project tokens'}`;
+  if (!Number.isFinite(n) || n <= 0) return 'Not set';
+  const shown = n.toLocaleString('en-US', { maximumFractionDigits: 9 });
+  return unit === 'sol' ? `${shown} SOL` : symbol ? `${shown} ${symbol}` : `${shown} (no unit chosen)`;
 }

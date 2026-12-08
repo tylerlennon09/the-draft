@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scoreRun, rankRows, SCORING } from '../public/contest-rules.js';
-import { contestConfig, newContest, enter, startRun, finishRun, standings, freeze, simulateCloseout, statusOf, flagRun, clearFlag, disqualify,
+import { adminView, contestConfig, newContest, enter, startRun, finishRun, standings, freeze, simulateCloseout, statusOf, flagRun, clearFlag, disqualify,
   confirmWinners, submitWallet, confirmWallet, recordPayout, setUnit, publicView, expireRuns, challengeLineups } from '../src/contest.js';
 import { freezePool, FROZEN_BOARD } from '../src/pool.js';
 import { arenaRole } from '../public/roles.js';
@@ -127,7 +127,7 @@ test('the cutoff freezes standings: no entries, starts or submissions after it, 
 });
 
 test('review: flagged runs block confirmation until cleared or excluded; DQ re-ranks; confirmed top three get test payouts', () => {
-  const c = event();
+  const c = event({ CONTEST_TOKEN_AMOUNT: '100000', CONTEST_TOKEN_SYMBOL: 'TEST', CONTEST_SOL_AMOUNT: '0.5' }); // organizer test prize settings
   let t = T0 + 1000; const people = ['Socio', 'Cupsey', 'Bot 1', 'Bot 2'].map((name) => enter(c, { name, now: t }));
   const play = (e, report, secs = 200) => { const r = startRun(c, { token: e.token, now: t += 10 }); return finishRun(c, { token: e.token, runId: r.id, report, now: t += secs * 1000 }); };
   play(people[0], win2()); play(people[0], win2());
@@ -165,14 +165,15 @@ test('review: flagged runs block confirmation until cleared or excluded; DQ re-r
   clearFlag(c, { runId: quick.id, now: t });
   const pv = publicView(c, { token: people[0].token, now: t });
   assert.equal(pv.status, 'confirmed'); assert.equal(pv.me.payout.place, 1); assert.equal(pv.verification, 'simulated');
-  assert.equal(pv.prizes.list.length, 3); assert.match(pv.prizes.list[0].token, /100,000 project tokens/); assert.match(pv.prizes.list[0].sol, /0.5 SOL/);
+  assert.equal(pv.prizes.shown, false, 'players never see unapproved prizes'); assert.equal(pv.prizes.list, undefined); assert.equal(pv.me.payout.amount, undefined); assert.equal(pv.winners[0].amount, undefined);
+  const av = adminView(c, t); assert.equal(av.prizes.list.length, 3); assert.match(av.prizes.list[0].token, /100,000 TEST/); assert.equal(adminView(event(), t).prizes.list[0].token, 'Not set', 'no amount or denomination by default');
 });
 
 test('prize settings: token count and symbol are configurable, SOL can be the unit or switched off, mint stays unapproved', () => {
   const c = event({ CONTEST_TOKEN_AMOUNT: '250000', CONTEST_TOKEN_SYMBOL: 'TEST', CONTEST_SOL_AMOUNT: '0' });
   assert.equal(c.prizes.token.amountEach, 250000); assert.equal(c.prizes.sol, null); assert.equal(c.prizes.token.mock, true);
-  assert.match(publicView(c, { now: T0 }).prizes.list[2].token, /250,000 TEST/);
+  assert.match(adminView(c, T0).prizes.list[2].token, /250,000 TEST/); assert.equal(publicView(c, { now: T0 }).prizes.shown, false);
   const s = event({ CONTEST_PRIZE_UNIT: 'sol', CONTEST_SOL_AMOUNT: '1.25' });
-  assert.equal(s.prizes.unit, 'sol'); assert.equal(publicView(s, { now: T0 }).prizes.list[0].sol, '1.25 SOL');
+  assert.equal(s.prizes.unit, 'sol'); assert.equal(adminView(s, T0).prizes.list[0].sol, '1.25 SOL');
   assert.equal(s.prizes.approved, false); assert.equal(s.verification, 'simulated');
 });
