@@ -6,20 +6,25 @@
 <meta name="theme-color" content="#0d4f52">
 <title>Bag Breach · Draft five coins. Plant the bag.</title>
 <meta name="description" content="Draft five real meme coins, then lead the push in a quick 5 v 5 browser match: switch teammates, dodge the candles, plant the bag. Free, no wallet needed.">
-<!-- share card: the server writes the page origin in place of __ORIGIN__ (PUBLIC_URL, or the host the page was asked for) -->
+<!-- canonical and share card. The server fills __CANONICAL__ (PUBLIC_URL, else https://bagbreach.com) and __ORIGIN__ (the host the
+     page was asked for, so test links preview with their own image). Share image: public/media/share-card.jpg, 1200x630.
+     When the final artwork replaces it, raise ?v= here and in leaderboard.html so X and Discord fetch it again. -->
+<link rel="canonical" href="__CANONICAL__/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Bag Breach">
 <meta property="og:title" content="Bag Breach · Draft five coins. Plant the bag.">
 <meta property="og:description" content="Draft five real meme coins and lead a 5 v 5 push in your browser. Free, no wallet needed.">
-<meta property="og:url" content="__ORIGIN__/">
-<meta property="og:image" content="__ORIGIN__/media/share-card.jpg">
+<meta property="og:url" content="__CANONICAL__/">
+<meta property="og:image" content="__ORIGIN__/media/share-card.jpg?v=1">
+<meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Bag Breach: a squad of coin tokens pushes the bag toward Site A">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@BagBreach">
 <meta name="twitter:title" content="Bag Breach · Draft five coins. Plant the bag.">
 <meta name="twitter:description" content="Draft five real meme coins and lead a 5 v 5 push in your browser. Free, no wallet needed.">
-<meta name="twitter:image" content="__ORIGIN__/media/share-card.jpg">
+<meta name="twitter:image" content="__ORIGIN__/media/share-card.jpg?v=1">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/media/icon-180.png">
 <link rel="stylesheet" href="/styles.css">

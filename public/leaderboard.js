@@ -12,7 +12,7 @@ let me = null; try { me = JSON.parse(localStorage.getItem(KEY) || 'null'); } cat
 let view = null, skew = 0;
 
 const STATUS = {
-  upcoming: 'Opens soon', live: 'Live', closing: 'Closing: last runs finishing', frozen: 'Frozen for review', confirmed: 'Winners confirmed',
+  unscheduled: 'Not scheduled yet', upcoming: 'Opens soon', live: 'Live', closing: 'Closing: last runs finishing', frozen: 'Frozen for review', confirmed: 'Winners confirmed',
 };
 const PAY = { awaiting_wallet: 'Waiting for address', wallet_submitted: 'Address received, organizer checking', ready: 'Address confirmed, payout pending', sent: 'Sent' };
 
@@ -35,6 +35,8 @@ async function load() {
 
 function paint() {
   const v = view;
+  // before an event is scheduled there are no standings, and the seed and lineups shown would change: show the rules only
+  const unscheduled = v.status === 'unscheduled'; document.querySelector('.lb-board').hidden = document.querySelector('.lb-lineups').hidden = unscheduled;
   // prizes appear only once approved; until then this is a practice event
   $('#status-pill').textContent = v.prizes.shown ? `Server-checked standings · ${v.prizes.pool} prize pool` : 'Practice event · no live prizes';
   const paid = v.prizes.shown ? v.prizes.list.length : 3;
@@ -64,7 +66,7 @@ function paint() {
       ${m.runs.length ? `<details class="lb-runs"><summary>Your runs</summary><ol>${m.runs.map((r) => `<li>Run ${r.n}: <b>${esc(runText(r))}</b>${r.closedAt ? ` · ${esc(when(r.closedAt))}` : ''}</li>`).join('')}</ol></details>` : ''}
       ${v.prizes.shown ? payoutBox(m.payout) : m.payout ? `<p class="lb-placing"><b>You placed ${placeName(m.payout.place)}.</b> Practice event: no prize.</p>` : ''}
       <p class="muted lb-name">Playing as <b>${esc(m.name)}</b>. <button type="button" class="linkish" id="rename">Change name</button></p>`;
-  } else if (!open) body.innerHTML = `<p class="muted">${v.status === 'upcoming' ? 'Entry opens when the challenge starts.' : 'Entry is closed. The standings are frozen.'}</p>`, body.hidden = false;
+  } else if (!open) body.innerHTML = `<p class="muted">${v.status === 'unscheduled' ? 'The first 24-hour challenge is not scheduled yet. The rules below are the ones it will use. Practice any time from Play.' : v.status === 'upcoming' ? 'Entry opens when the challenge starts.' : 'Entry is closed. The standings are frozen.'}</p>`, body.hidden = false;
   // winners (after confirmation)
   if (v.winners) {
     $('#board-state').innerHTML += ` · <span class="lb-winners">Final: ${v.winners.map((w) => `${placeName(w.place)} ${esc(w.name)}${v.prizes.shown ? ` (${esc(PAY[w.status] ?? w.status)}${w.test ? ', test' : ''})` : ''}`).join(' · ')}</span>`;
@@ -94,7 +96,8 @@ function tick() {
   const now = Date.now() + skew, v = view;
   const label = $('#clock-label'), time = $('#clock-time'), sub = $('#clock-sub'), clock = $('#clock');
   clock.dataset.state = v.status;
-  if (v.status === 'upcoming') { label.textContent = 'Opens in'; time.textContent = hms(v.startsAt - now); sub.textContent = when(v.startsAt); }
+  if (v.status === 'unscheduled') { label.textContent = 'Next challenge'; time.textContent = 'Not scheduled'; sub.textContent = 'The start time is announced here first'; }
+  else if (v.status === 'upcoming') { label.textContent = 'Opens in'; time.textContent = hms(v.startsAt - now); sub.textContent = when(v.startsAt); }
   else if (v.status === 'live') { label.textContent = 'Time left'; time.textContent = hms(v.endsAt - now); sub.textContent = `Cutoff ${when(v.endsAt)}`; }
   else { label.textContent = v.status === 'confirmed' ? 'Final' : 'Closed'; time.textContent = STATUS[v.status]; sub.textContent = `Cutoff ${when(v.endsAt)}${v.closeoutSimulated ? ' (simulated closeout)' : ''}`; }
   if (v.status === 'live' && now >= v.endsAt) load().catch(() => {});

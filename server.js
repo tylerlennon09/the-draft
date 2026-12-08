@@ -59,7 +59,7 @@ setInterval(() => {
 }, 250);
 setInterval(() => { for (const set of streams.values()) for (const s of set) s.res.write(': ka\n\n'); }, 15000);
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.webm': 'video/webm','.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.webm': 'video/webm','.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 
 const send = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
 const body = (req, max = 8192) => new Promise((ok, bad) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > max) req.destroy(); }); req.on('end', () => { try { ok(d ? JSON.parse(d) : {}); } catch { bad(new GameError(400, 'bad_json', 'Bad request body.')); } }); });
@@ -159,12 +159,14 @@ const server = http.createServer(async (req, res) => {
     console.error(e); send(res, 500, { error: 'server', message: 'Something broke on the server.' });
   }
 });
-// share-card URLs must be absolute: PUBLIC_URL when set (the permanent domain), otherwise the host this page was asked for
+// absolute URLs in page metadata: the canonical address (PUBLIC_URL, default https://bagbreach.com) for canonical and og:url,
+// and the host the page was asked for (header checked) for the share image, so every test link still previews with its own copy
 function withOrigin(data, req) {
-  const s = data.toString('utf8'); if (!s.includes('__ORIGIN__')) return data;
+  const s = data.toString('utf8'); if (!s.includes('__ORIGIN__') && !s.includes('__CANONICAL__')) return data;
   const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim();
   const safe = /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? host : 'localhost';
   const proto = String(req.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'http' || /^(localhost|127\.)/.test(safe) ? 'http' : 'https';
-  return s.replaceAll('__ORIGIN__', (process.env.PUBLIC_URL || `${proto}://${safe}`).replace(/\/$/, ''));
+  const canonical = (process.env.PUBLIC_URL || 'https://bagbreach.com').replace(/\/$/, '');
+  return s.replaceAll('__CANONICAL__', canonical).replaceAll('__ORIGIN__', `${proto}://${safe}`);
 }
 server.listen(PORT, () => console.log(`Draft Night preview on http://localhost:${PORT}`));

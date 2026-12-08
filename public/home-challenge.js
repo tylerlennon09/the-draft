@@ -16,6 +16,7 @@ export function clockText(view, now) {
   const left = (t) => { const s = Math.max(0, Math.round((t - now) / 1000)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return `${h}:${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
   switch (view.status) {
     case 'live': return ['Time left', left(view.endsAt)];
+    case 'unscheduled': return ['Next challenge', 'Coming soon'];
     case 'upcoming': return ['Opens in', left(view.startsAt)];
     case 'closing': return ['Closing', 'Final runs'];
     default: return ['Closed', 'Final'];
@@ -28,7 +29,7 @@ export function actionFor(view) {
   if (me && live && me.left > 0) return `Play a scored run · ${me.left} left`;
   if (me) return 'See your standing';
   if (live) return 'Join the challenge · free';
-  if (view.status === 'upcoming') return 'See the challenge';
+  if (view.status === 'upcoming' || view.status === 'unscheduled') return 'See the challenge';
   return 'See final standings';
 }
 
@@ -66,6 +67,7 @@ function start() {
     const n = view.entrants ?? 0, who = `${n} ${n === 1 ? 'player has' : 'players have'} played`;
     state.textContent = failures ? 'Offline · showing the last update'
       : rows.length ? who
+      : view.status === 'unscheduled' ? 'Not scheduled yet. Practice now and be ready.'
       : view.status === 'upcoming' ? 'Opens soon. No runs yet.'
       : view.status === 'live' ? 'No scored runs yet. Finish a scored run to make the top five.'
       : 'Closed with no scored runs.';

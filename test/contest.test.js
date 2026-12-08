@@ -218,3 +218,14 @@ test('runs are bound to the event: same inputs twice are flagged, a run from an 
   const rd = startRun(c, { token: a.token, now: t }); rd.seed = 'older';
   assert.throws(() => finishRun(c, { token: a.token, runId: rd.id, log, verify, now: t + 1 }), /earlier version/);
 });
+
+test('a server with no scheduled event says so instead of starting one at every restart', () => {
+  const cfg = contestConfig({}, T0);
+  assert.equal(cfg.scheduled, false);
+  const c = newContest(cfg, freezePool(cfg.id, cfg.startsAt, FROZEN_BOARD));
+  assert.equal(statusOf(c, T0 + 1), 'unscheduled');
+  assert.throws(() => enter(c, { name: 'Socio', now: T0 + 1 }), /not scheduled/);
+  assert.equal(freeze(c, T0 + 48 * 3_600_000), false, 'an unscheduled event never freezes');
+  assert.equal(contestConfig({ CONTEST_START: '2026-12-08T04:00:00Z' }, T0).scheduled, true);
+  assert.equal(contestConfig({ CONTEST_PREVIEW: '1' }, T0).scheduled, true);
+});

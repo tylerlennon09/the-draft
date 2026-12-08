@@ -40,6 +40,9 @@ export function contestConfig(env = process.env, now = Date.now()) {
     startsAt, endsAt: startsAt + hours * HOUR, attempts: Math.max(1, Math.min(20, Number(env.CONTEST_ATTEMPTS) || 5)),
     seed: createHash('sha256').update(`${id}:${RULES_VERSION}`).digest('hex').slice(0, 16),
     verification: 'replay', // every result comes from the server's replay of the run's inputs
+    // an event exists only when the organizer schedules one (CONTEST_START) or on a preview server: a server without it
+    // shows the rules and says the challenge is not scheduled, instead of starting a new event at every restart
+    scheduled: !!env.CONTEST_START || env.CONTEST_PREVIEW === '1',
     prizes: { places: PLACES, unit: 'sol', lamports: [...PRIZE_LAMPORTS], poolLamports: PRIZE_POOL_LAMPORTS, approved: env.CONTEST_PRIZES_APPROVED === '1' && env.CONTEST_PREVIEW !== '1' },
   };
 }
@@ -72,6 +75,7 @@ export function newContest(config, pool) {
 function audit(c, now, action, detail = {}) { (c.audit ??= []).push({ at: now, action, ...detail }); }
 
 export function statusOf(c, now) {
+  if (c.scheduled === false) return 'unscheduled';
   if (c.review.confirmedAt) return 'confirmed';
   if (c.frozenAt) return 'frozen';
   if (now < c.startsAt) return 'upcoming';
@@ -85,6 +89,7 @@ const runsOf = (c, entrantId) => c.runs.filter((r) => r.entrantId === entrantId)
 export function enter(c, { name, now }) {
   const st = statusOf(c, now);
   if (st === 'upcoming') err(409, 'not_open', 'The challenge has not opened yet.');
+  if (st === 'unscheduled') err(409, 'not_scheduled', 'The 24-hour challenge is not scheduled yet. Practice any time from Play.');
   if (st !== 'live') err(409, 'closed', 'The challenge is closed. Standings are frozen.');
   const n = c.entrants.length + 1;
   const e = { id: `E${String(n).padStart(4, '0')}`, n, token: tok(), name: cleanName(name) || `Player ${n}`, joinedAt: now, wallet: null };
@@ -111,6 +116,7 @@ export function startRun(c, { token, now, idFn = () => tok(9) }) {
   expireRuns(c, now);
   const e = entrantBy(c, token) ?? err(403, 'not_entered', 'Join the challenge first.');
   const st = statusOf(c, now);
+  if (st === 'unscheduled') err(409, 'not_scheduled', 'The 24-hour challenge is not scheduled yet.');
   if (st !== 'live') err(409, st === 'upcoming' ? 'not_open' : 'closed', st === 'upcoming' ? 'The challenge has not opened yet.' : 'The challenge is closed.');
   const mine = runsOf(c, e.id);
   if (mine.length >= c.attempts) err(409, 'no_attempts', `You have used all ${c.attempts} scored runs.`);
@@ -184,7 +190,7 @@ export function standings(c) {
 
 /** Freeze the standings at the cutoff (or at a simulated closeout in preview). Safe to call repeatedly. */
 export function freeze(c, now) {
-  if (c.frozenAt) return false;
+  if (c.frozenAt || c.scheduled === false) return false;
   if (now < c.endsAt) return false;
   expireRuns(c, now);
   c.frozenAt = now;

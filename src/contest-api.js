@@ -20,12 +20,13 @@ export function contestApi({ dataDir, frozenBoard, now, env = process.env }) {
   c ??= C.newContest(cfg, freezePool(cfg.id, cfg.startsAt, frozenBoard));
   // prize settings follow the environment until winners are confirmed
   if (!c.review.confirmedAt) c.prizes = cfg.prizes;
+  c.scheduled = cfg.scheduled;
   // written to a temporary file and renamed over the old one, so a crash mid-write never leaves half a file: a restart
   // picks up entries, runs, review decisions, the audit log and payout records exactly as last saved
-  const save = () => { mkdirSync(dataDir, { recursive: true }); const tmp = `${file}.tmp`; writeFileSync(tmp, JSON.stringify(c)); renameSync(tmp, file); };
+  const save = () => { if (!cfg.scheduled) return; mkdirSync(dataDir, { recursive: true }); const tmp = `${file}.tmp`; writeFileSync(tmp, JSON.stringify(c)); renameSync(tmp, file); };
   // each scored run's input log is kept beside the event, so any result can be replayed again during review
   const runsDir = join(dataDir, 'contest-runs');
-  const keepLog = (runId, log) => { try { mkdirSync(runsDir, { recursive: true }); writeFileSync(join(runsDir, `${String(runId).replace(/[^w-]/g, '')}.json`), JSON.stringify(log)); } catch {} };
+  const keepLog = (runId, log) => { try { mkdirSync(runsDir, { recursive: true }); writeFileSync(join(runsDir, `${String(runId).replace(/[^\w-]/g, '')}.json`), JSON.stringify(log)); } catch {} };
   const LOG_BYTES = LIMITS.frames * 60 + LIMITS.events * 80 + 4096;
   const entries = new Map(); // ip hash -> timestamps
   const adminKey = env.CONTEST_ADMIN_KEY || '';
