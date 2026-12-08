@@ -1,7 +1,7 @@
-// The 24-hour Bag Breach challenge (a practice event while prizes are unapproved): countdown, start or resume a
-// scored run, standings and my rank. The prize schedule and the winner's address form show only once the organizer
-// has approved a funded pool. The server owns every number here (it replays each run); this page only shows it.
-import { SCORING, RANKING_TEXT, RULE_LINES, RULES_VERSION, placeName } from '/contest-rules.js';
+// The 24-hour Bag Breach challenge: the 2.45 SOL prize schedule (always shown), countdown, start or resume a scored
+// run, standings, my rank and the winner's address form. Entry stays closed until the organizer schedules the event and
+// approves the funded pool. The server owns every number here (it replays each run); this page only shows it.
+import { SCORING, RANKING_TEXT, RULE_LINES, RULES_VERSION, placeName, statusPill as pillText } from '/contest-rules.js';
 import { arenaRole } from '/roles.js';
 import { TIERS } from '/tiers.js';
 
@@ -37,10 +37,13 @@ function paint() {
   const v = view;
   // before an event is scheduled there are no standings, and the seed and lineups shown would change: show the rules only
   const unscheduled = v.status === 'unscheduled'; document.querySelector('.lb-board').hidden = document.querySelector('.lb-lineups').hidden = unscheduled;
-  // prizes appear only once approved; until then this is a practice event
-  $('#status-pill').textContent = v.prizes.shown ? `Server-checked standings · ${v.prizes.pool} prize pool` : 'Practice event · no live prizes';
-  const paid = v.prizes.shown ? v.prizes.list.length : 3;
-  if (v.prizes.shown) $('#prizes').innerHTML = `<p>Funded pool: <b>${esc(v.prizes.pool)}</b> before network fees, paid in SOL to the confirmed top ${paid} with at least one win. Places nobody qualifies for stay unpaid.</p><ol class="lb-prizes">${v.prizes.list.map((p) => `<li><b>${esc(placeName(p.place))}</b> ${esc(p.sol)}</li>`).join('')}</ol><p class="muted">After the cutoff the organizer reviews flagged runs, confirms the final standings, and sends each award by hand to the address the winner submits. Nobody will ask you to sign, connect or approve anything.</p>`;
+  // the SOL schedule is always on the page (static in the HTML, refreshed from the server here); the status says
+  // whether entry is open. A preview server shows the same schedule but pays nothing.
+  $('#status-pill').textContent = pillText(v);
+  const paid = v.prizes.list.length;
+  if (v.prizes.rows) $('#paylist tbody').innerHTML = v.prizes.rows.map((r) => `<tr><th scope="row">${esc(r.place)}</th><td>${esc(r.prize)}</td></tr>`).join('');
+  $('#pay-title').textContent = `Prize pool: ${v.prizes.pool}`;
+  if (v.preview) $('#pay-note').textContent = 'Test server: this is the real schedule, but nothing is paid here. Standings and payouts on this server are test data.';
   // board
   $('#board-state').textContent = `${STATUS[v.status] ?? v.status} · ${v.entrants} entrant${v.entrants === 1 ? '' : 's'}`;
   $('#board').innerHTML = v.board.map((r) => `<tr class="${r.me ? 'me' : ''}${r.rank <= paid && r.wins > 0 ? ' top' : ''}"><td>${r.rank}</td><th scope="row">${esc(r.name)}${r.me ? ' <span class="lb-you">you</span>' : ''}${r.flagged ? ' <span class="lb-flag" title="A run is waiting for organizer review">review</span>' : ''}</th><td>${r.wins}</td><td>${r.points}</td><td>${r.best}</td><td>${r.used}/${v.attempts}</td></tr>`).join('');
@@ -64,12 +67,12 @@ function paint() {
       </div>
       ${open ? '<p class="muted lb-warn">A scored run counts as soon as it starts. Leaving or letting it expire (30 minutes) scores it as a loss.</p>' : ''}
       ${m.runs.length ? `<details class="lb-runs"><summary>Your runs</summary><ol>${m.runs.map((r) => `<li>Run ${r.n}: <b>${esc(runText(r))}</b>${r.closedAt ? ` · ${esc(when(r.closedAt))}` : ''}</li>`).join('')}</ol></details>` : ''}
-      ${v.prizes.shown ? payoutBox(m.payout) : m.payout ? `<p class="lb-placing"><b>You placed ${placeName(m.payout.place)}.</b> Practice event: no prize.</p>` : ''}
+      ${payoutBox(m.payout)}
       <p class="muted lb-name">Playing as <b>${esc(m.name)}</b>. <button type="button" class="linkish" id="rename">Change name</button></p>`;
-  } else if (!open) body.innerHTML = `<p class="muted">${v.status === 'unscheduled' ? 'The first 24-hour challenge is not scheduled yet. The rules below are the ones it will use. Practice any time from Play.' : v.status === 'upcoming' ? 'Entry opens when the challenge starts.' : 'Entry is closed. The standings are frozen.'}</p>`, body.hidden = false;
-  // winners (after confirmation)
+  } else if (!open) body.innerHTML = `<p class="muted">${v.status === 'unscheduled' ? '<b>Entry is closed.</b> The first 24-hour challenge is not scheduled yet: the start time is announced here first. The prizes and rules on this page are the ones it will use. Practice any time from Play.' : v.status === 'upcoming' ? 'Entry opens when the challenge starts.' : 'Entry is closed. The standings are frozen.'}</p>`, body.hidden = false;
+  // winners (after confirmation), each sent payout with its transaction signature
   if (v.winners) {
-    $('#board-state').innerHTML += ` · <span class="lb-winners">Final: ${v.winners.map((w) => `${placeName(w.place)} ${esc(w.name)}${v.prizes.shown ? ` (${esc(PAY[w.status] ?? w.status)}${w.test ? ', test' : ''})` : ''}`).join(' · ')}</span>`;
+    $('#board-state').innerHTML += ` · <span class="lb-winners">Final: ${v.winners.map((w) => `${placeName(w.place)} ${esc(w.name)} (${esc(w.sol ?? '')}, ${esc(PAY[w.status] ?? w.status)}${w.tx ? ` <a class="mono" href="https://solscan.io/tx/${encodeURIComponent(w.tx)}" rel="noopener" target="_blank">${esc(w.tx.slice(0, 8))}…</a>` : ''}${w.test ? ', test' : ''})`).join(' · ')}</span>`;
   }
   // challenge
   $('#seed-line').innerHTML = `Seed <span class="mono">${esc(v.seed)}</span> · round 1 you attack, round 2 you defend, a split plays one short deciding round.`;
@@ -87,7 +90,7 @@ function payoutBox(p) {
     <p>Prize: <b>${esc(p.sol ?? '')}</b>${p.tx ? ` · sent, signature <span class="mono">${esc(p.tx.slice(0, 8))}…</span>` : ''}</p>
     <ol class="lb-steps">${steps.map((s, k) => `<li class="${k < at ? 'done' : k === at ? 'now' : ''}">${esc(PAY[s])}</li>`).join('')}</ol>
     ${p.status !== 'sent' ? `<form id="f-wallet" class="lb-row"><label class="sr" for="wallet">Solana address</label><input id="wallet" class="mono" placeholder="Your Solana public address" value="${esc(p.wallet ?? '')}" spellcheck="false" maxlength="64" required><button class="btn primary" type="submit">${p.wallet ? 'Update address' : 'Send address'}</button></form>
-      <p class="muted">Paste only your public address. Nobody from Draft Night will ask you to sign, connect or approve anything.</p>` : ''}
+      <p class="muted">Paste only your public address. Nobody from Bag Breach will ask you to sign, connect or approve anything.</p>` : ''}
   </section>`;
 }
 

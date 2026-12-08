@@ -136,7 +136,7 @@ const server = http.createServer(async (req, res) => {
   // a malformed request line (e.g. GET //) must get a 400, never take the whole server down
   let url; try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400, { 'content-type': 'text/plain' }); return res.end('Bad request'); }
   try {
-    if (url.pathname === '/healthz') { const b = board.current(); return send(res, 200, { ok: true, rooms: rooms.size, commit: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7), board: { status: b.status, updatedAt: b.updatedAt, lastAttemptAt: b.lastAttemptAt && new Date(b.lastAttemptAt).toISOString() } }); }
+    if (url.pathname === '/healthz') { const b = board.current(); return send(res, 200, { ok: true, rooms: rooms.size, commit: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7), board: { status: b.status, updatedAt: b.updatedAt, lastAttemptAt: b.lastAttemptAt && new Date(b.lastAttemptAt).toISOString(), lastError: b.lastError ?? null } }); }
     if (url.pathname.startsWith('/board-art/')) {
       const name = url.pathname.slice('/board-art/'.length);
       if (!/^[a-f0-9]{16}.(png|jpg|webp|gif)$/.test(name) || !board.artDir) return send(res, 404, { error: 'not_found' });

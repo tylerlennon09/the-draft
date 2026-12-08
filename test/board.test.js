@@ -196,3 +196,15 @@ test(`rooms: a five holds at most ${TOP_TIER_LIMIT} Red Sweep coins (picks, cloc
   tick(room, room.deadline);                                            // 5 A: clock auto-pick skips the last sweeps
   assert.notEqual(room.pool.cards.find((c) => c.id === room.picks[4].cardId).tier, 'sweep');
 });
+
+test('a rate-limited Solana RPC falls through to the next endpoint, and errors name hosts only', async () => {
+  const { rpc, rpcUrls, BACKUP_RPC } = await import('../src/board/sources.js');
+  assert.deepEqual(rpcUrls({}), ['https://api.mainnet-beta.solana.com', BACKUP_RPC]);
+  assert.equal(rpcUrls({ SOLANA_RPC_URL: 'https://rpc.example/?api-key=SECRET' })[0], 'https://rpc.example/?api-key=SECRET');
+  const calls = [];
+  const http = { json: async (url) => { calls.push(new URL(url).host); if (url.includes('mainnet-beta')) throw new Error('api.mainnet-beta.solana.com HTTP 429'); return { result: { value: ['ok'] } }; } };
+  const r = await rpc(http, rpcUrls({}), 'getMultipleAccounts', [[]]);
+  assert.deepEqual(r, { value: ['ok'] }); assert.deepEqual(calls, ['api.mainnet-beta.solana.com', 'solana.publicnode.com']);
+  const down = { json: async (url) => { throw new Error(`${new URL(url).host} HTTP 503`); } };
+  await assert.rejects(rpc(down, ['https://rpc.example/?api-key=SECRET', BACKUP_RPC], 'getMultipleAccounts', [[]]), (e) => /every Solana RPC failed/.test(e.message) && !/SECRET/.test(e.message));
+});

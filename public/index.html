@@ -41,7 +41,7 @@
     <header class="hx-nav">
       <!-- "Bag Breach" is a proposed name: change it here, in <title> and in the kicker below -->
       <a class="home-brand" href="/"><span aria-hidden="true"></span>Bag Breach</a>
-      <nav aria-label="Main navigation"><a href="#how-to-play">How to play</a><a class="hx-chal" href="/leaderboard.html">24-hour challenge <small>practice</small></a><button type="button" class="linkish" id="home-history" hidden>Recent matches</button></nav>
+      <nav aria-label="Main navigation"><a href="#how-to-play">How to play</a><a class="hx-chal" href="/leaderboard.html">24-hour challenge <small>2.45 SOL</small></a><button type="button" class="linkish" id="home-history" hidden>Recent matches</button></nav>
     </header>
     <div class="hx-panel">
       <p class="hx-kicker"><span class="hx-tag">Bag Breach</span> 5 v 5 · real Pump.fun coins · free</p>
@@ -58,11 +58,11 @@
       <p class="home-play-note" id="home-play-note">With a friend, you draft together. The arena is solo practice for each of you against Bot 1.</p>
       <div id="home-resume" class="home-resume" hidden></div>
     </div>
-    <!-- 24-hour challenge: real practice-event standings from /api/contest (home-challenge.js). Reading only: opening Home never enrolls anyone. -->
+    <!-- 24-hour challenge: status, prize pool and standings from /api/contest (home-challenge.js). Reading only: opening Home never enrolls anyone. -->
     <aside class="hx-chal-panel" id="home-chal" aria-labelledby="hc-title">
       <div class="hc-top">
-        <p class="hc-pill">Practice event · no live prizes</p>
-        <h2 id="hc-title">24-hour challenge</h2>
+        <p class="hc-pill" id="hc-pill">Not scheduled yet · entry closed</p>
+        <h2 id="hc-title">24-hour challenge <span class="hc-pool">· 2.45 SOL prize pool</span></h2>
         <p class="hc-clock" role="timer" aria-live="off"><small id="hc-clock-label">Time left</small><b id="hc-clock">–</b></p>
       </div>
       <table class="hc-table" id="hc-table" hidden>
@@ -115,7 +115,7 @@
   <div class="card">
     <a class="chip-btn back" href="/">← Home</a>
     <p class="kicker">You're invited</p>
-    <h1 class="title">Draft Night</h1>
+    <h1 class="title">Bag Breach</h1>
     <p class="lede" id="join-lede"></p>
     <form id="f-join" class="stack">
       <label>Your name <input name="name" maxlength="18" placeholder="Cupsey" autocomplete="nickname"></label>

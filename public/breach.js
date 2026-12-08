@@ -395,7 +395,7 @@ async function submitRun() {
     const sc = j.run.score, mine = j.view.me;
     box.innerHTML = `<p><b>Scored run ${contest.n} of ${contest.of}: ${sc.win ? 'win' : 'loss'}, ${sc.points} points</b>${j.run.state === 'flagged' ? ' · held for organizer review' : j.run.state === 'void' ? ' · not accepted (scored as a loss)' : ''}</p>
       <p class="rank">Provisional rank <b>#${mine.rank ?? '–'}</b> of ${j.view.entrants} · ${mine.wins} win${mine.wins === 1 ? '' : 's'} · ${mine.points} points · ${mine.left} scored run${mine.left === 1 ? '' : 's'} left</p>
-      <p class="sim">${j.run.verified ? 'Checked on the server: it replayed your inputs and got this result.' : 'The server could not confirm this run from its inputs, so an organizer will review it.'}${j.view.practice ? ' Practice event · no prizes.' : ''}</p>`;
+      <p class="sim">${j.run.verified ? 'Checked on the server: it replayed your inputs and got this result.' : 'The server could not confirm this run from its inputs, so an organizer will review it.'}${j.view.preview ? ' Test server · nothing is paid here.' : ''}</p>`;
     contest.left = mine.left;
     btn('Leaderboard', '', () => { location.href = '/leaderboard.html'; });
     if (mine.left > 0 && j.view.status === 'live') btn(`Next scored run · ${mine.left} left`, 'primary', () => nextScoredRun()).focus();

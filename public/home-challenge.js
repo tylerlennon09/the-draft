@@ -1,7 +1,9 @@
-// Home: the 24-hour challenge panel. Real practice-event standings from GET /api/contest, top five by the server's
-// ranking. This only reads: the saved entry token (set when someone joins on /leaderboard.html) is sent so their own row
+// Home: the 24-hour challenge panel. Status, the 2.45 SOL prize pool and the top five by the server's ranking, from
+// GET /api/contest. This only reads: the saved entry token (set when someone joins on /leaderboard.html) is sent so their own row
 // and their open run show, but opening Home never enrolls anyone. One request at a time, polls only while the page is
 // visible, backs off when offline.
+import { statusPill } from './contest-rules.js';
+
 const KEY = 'dn:contest';
 const POLL_MS = 15_000, MAX_BACKOFF_MS = 120_000;
 const $ = (s) => document.querySelector(s);
@@ -61,6 +63,7 @@ function start() {
     const state = $('#hc-state'), table = $('#hc-table'), meEl = $('#hc-me'), go = $('#hc-go');
     if (!view) { state.textContent = failures ? 'Standings are offline. Trying again…' : 'Loading standings…'; table.hidden = true; return; }
     root.dataset.status = view.status; paintClock();
+    $('#hc-pill').textContent = statusPill(view);
     const rows = topFive(view.board);
     $('#hc-board').innerHTML = rows.map((r) => `<tr${r.me ? ' class="me"' : ''}><td>${r.rank}</td><th scope="row">${esc(r.name)}${r.me ? ' <small>you</small>' : ''}</th><td>${r.wins}</td><td>${r.points}</td></tr>`).join('');
     table.hidden = !rows.length;

@@ -9,8 +9,8 @@ export const RULES_VERSION = 'bag-breach-pve-2';
 
 /**
  * The SOL schedule, in integer lamports (1 SOL = 1,000,000,000 lamports): 1st 1 SOL, 2nd 0.5, 3rd 0.25, 4th to 10th
- * 0.1 each, 2.45 SOL in all before network fees. Places nobody qualifies for stay unpaid. Shown to players only once
- * the organizer has funded the pool and approved the rules and eligibility.
+ * 0.1 each, 2.45 SOL in all before network fees. Places nobody qualifies for stay unpaid. The schedule is always shown;
+ * entry opens only once the organizer schedules the event and approves the funded pool (src/contest.js).
  */
 export const PRIZE_LAMPORTS = Object.freeze([1_000_000_000, 500_000_000, 250_000_000, ...Array(7).fill(100_000_000)]);
 export const PRIZE_POOL_LAMPORTS = PRIZE_LAMPORTS.reduce((a, b) => a + b, 0);
@@ -22,6 +22,21 @@ export function solText(lamports) {
 }
 const ORD = ['1st', '2nd', '3rd'];
 export const placeName = (n) => ORD[n - 1] ?? `${n}th`;
+/** The payout list as players read it: consecutive places with the same amount share a row ("4th–10th", "0.1 SOL each"). */
+export function prizeRows(lamports = PRIZE_LAMPORTS) {
+  const rows = [];
+  lamports.forEach((l, k) => { const last = rows.at(-1); if (last && last.lamports === l) last.to = k + 1; else rows.push({ from: k + 1, to: k + 1, lamports: l }); });
+  return rows.map((r) => ({ ...r, place: r.from === r.to ? placeName(r.from) : `${placeName(r.from)}–${placeName(r.to)}`, prize: solText(r.lamports) + (r.from === r.to ? '' : ' each') }));
+}
+
+/** The one-line challenge status shown on Home and on the challenge page, from GET /api/contest. */
+export function statusPill(view) {
+  if (view.preview) return 'Test server · nothing is paid here';
+  return {
+    unscheduled: 'Not scheduled yet · entry closed', upcoming: 'Opens soon · entry closed', live: 'Live · free entry',
+    closing: 'Closing · last runs finishing', frozen: 'Closed · results under review', confirmed: 'Winners confirmed',
+  }[view.status] ?? 'Entry closed';
+}
 
 export const SCORING = Object.freeze({
   roundWin: 100,      // each round your squad wins
@@ -48,7 +63,7 @@ export const RULE_LINES = [
   'At the cutoff the standings freeze. The organizer reviews flagged results (runs the replay disagreed with, inputs that look scripted, the same inputs on two entries) before confirming the final standings.',
   'One entry per person. An entry is a display name and a token kept in this browser; the organizer may disqualify duplicate or shared entries. Each wallet can collect one award.',
   'To place you need at least one won run. Places nobody qualifies for stay empty.',
-  'This is a practice event with no live prizes.',
+  "Prizes are paid in SOL by hand from the organizer's prize wallet after the cutoff, once the final standings are reviewed and confirmed. Each payout is published with its transaction signature.",
 ];
 
 /** Why a round ended, from the arena's own wording (breach-rules.js). */

@@ -194,10 +194,15 @@ test('every arena role names its in-match job in one concrete line for the draft
   assert.match(ARENA_ROLES.Runner.job, /bag/); assert.match(ARENA_ROLES.Anchor.job, /door/); assert.match(ARENA_ROLES.Marksman.job, /long lane/);
 });
 
-test('the public site shows no placeholder prize amounts', async () => {
+test('the public site shows the real SOL schedule and no placeholder prize text', async () => {
   const { readFile } = await import('node:fs/promises');
-  for (const f of ['public/index.html', 'public/leaderboard.html', 'public/leaderboard.js', 'public/app.js', 'public/breach.js', 'public/contest-rules.js']) {
+  for (const f of ['public/index.html', 'public/leaderboard.html', 'public/leaderboard.js', 'public/home-challenge.js', 'public/app.js', 'public/breach.js', 'public/contest-rules.js']) {
     const text = await readFile(new URL(`../${f}`, import.meta.url), 'utf8');
-    assert.ok(!/project tokens|mock prize|Prizes are mock|100,000|0\.5 SOL/i.test(text), `${f} has no placeholder prize text`);
+    assert.ok(!/project tokens?|mock prize|Prizes are mock|100,000|no live prizes/i.test(text), `${f} has no placeholder prize text`);
   }
+  // the payout list in the page matches the lamport schedule the server pays
+  const { prizeRows } = await import('../public/contest-rules.js');
+  const html = await readFile(new URL('../public/leaderboard.html', import.meta.url), 'utf8');
+  const shown = [...html.matchAll(/<tr><th scope="row">([^<]+)<\/th><td>([^<]+)<\/td><\/tr>/g)].map((m) => `${m[1]} ${m[2]}`);
+  assert.deepEqual(shown, prizeRows().map((r) => `${r.place} ${r.prize}`));
 });

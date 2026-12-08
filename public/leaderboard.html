@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d4f52">
-<title>24-hour challenge (practice) · Bag Breach</title>
-<meta name="description" content="The Bag Breach 24-hour challenge: same seeded match for everyone, five scored runs, free entry. Every result is replayed on the server.">
+<title>24-hour challenge · 2.45 SOL prize pool · Bag Breach</title>
+<meta name="description" content="The Bag Breach 24-hour challenge: 2.45 SOL prize pool for the top 10, same seeded match for everyone, five scored runs, free entry. Every result is replayed on the server.">
 <link rel="canonical" href="__CANONICAL__/leaderboard.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Bag Breach">
-<meta property="og:title" content="Bag Breach · 24-hour challenge">
-<meta property="og:description" content="Same seeded match for everyone, five scored runs, free entry. Every result is replayed on the server.">
+<meta property="og:title" content="Bag Breach · 24-hour challenge · 2.45 SOL prize pool">
+<meta property="og:description" content="2.45 SOL for the top 10. Same seeded match for everyone, five scored runs, free entry. Every result is replayed on the server.">
 <meta property="og:url" content="__CANONICAL__/leaderboard.html">
 <meta property="og:image" content="__ORIGIN__/media/share-card.jpg?v=1">
 <meta property="og:image:type" content="image/jpeg">
@@ -34,8 +34,8 @@
 <main class="lb-wrap">
   <section class="lb-hero" aria-labelledby="lb-title">
     <div class="lb-title">
-      <p class="lb-status" id="status-pill">Practice event · no live prizes</p>
-      <h1 id="lb-title">24-hour challenge</h1>
+      <p class="lb-status" id="status-pill">Not scheduled yet · entry closed</p>
+      <h1 id="lb-title">24-hour challenge <span class="lb-pool">· 2.45 SOL prize pool</span></h1>
       <p class="lb-lede">Same lineups, same seeded Bot 1, same number of scored runs for everyone. Most wins tops the board.</p>
     </div>
     <div class="lb-clock" id="clock" role="timer" aria-live="off">
@@ -43,6 +43,23 @@
       <b id="clock-time">–</b>
       <span id="clock-sub"></span>
     </div>
+  </section>
+
+  <section class="lb-pay" aria-labelledby="pay-title">
+    <h2 id="pay-title">Prize pool: 2.45 SOL</h2>
+    <div class="lb-table-wrap">
+      <table class="lb-table lb-paylist" id="paylist">
+        <caption class="sr">Prize for each place</caption>
+        <thead><tr><th scope="col">Place</th><th scope="col">Prize</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">1st</th><td>1 SOL</td></tr>
+          <tr><th scope="row">2nd</th><td>0.5 SOL</td></tr>
+          <tr><th scope="row">3rd</th><td>0.25 SOL</td></tr>
+          <tr><th scope="row">4th–10th</th><td>0.1 SOL each</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="muted" id="pay-note">Paid in SOL to the confirmed top 10 with at least one won run. Places nobody qualifies for stay unpaid. Network fees are paid by the organizer.</p>
   </section>
 
   <section class="lb-me" id="me" aria-labelledby="me-title">
@@ -83,7 +100,7 @@
     <h3>How results are checked</h3>
     <p class="muted">Your browser sends the inputs you played (moves, attacks, switches, orders), not a score. The server replays them through the same match with the same seed and scores what it gets. A run whose replay disagrees with your browser, inputs that look scripted, or the same inputs on two entries go to the organizer before the standings are final.</p>
     <h3>Prizes</h3>
-    <div id="prizes"><p class="lb-sim" id="sim">This is a practice event with no live prizes. Standings never mean a payout. A prized event is announced here with its funded pool, its eligibility rules and its payout schedule before it opens.</p></div>
+    <div id="prizes"><p>2.45 SOL in all, before network fees: 1st 1 SOL, 2nd 0.5 SOL, 3rd 0.25 SOL, 4th to 10th 0.1 SOL each. After the cutoff the organizer reviews flagged runs, confirms the final standings, and sends each award by hand from the prize wallet to the address the winner submits. Each sent payout is listed with its transaction signature. Nobody will ask you to sign, connect or approve anything.</p></div>
     <p class="muted" id="rules-version"></p>
   </section>
 </main>

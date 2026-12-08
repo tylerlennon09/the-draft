@@ -6,11 +6,12 @@
 // replaying the run's inputs through the shared arena simulation (src/verify.js). What the browser says happened is
 // never scored; a disagreement only sends the run to organizer review.
 //
-// Prizes: a fixed SOL schedule in integer lamports (public/contest-rules.js). Players see it only once the organizer
-// has approved the funded pool, the rules and eligibility (CONTEST_PRIZES_APPROVED=1, never in preview). Payouts are
-// sent by hand outside the app; this file records them against the approved amount and the confirmed address.
+// Prizes: a fixed SOL schedule in integer lamports (public/contest-rules.js), always shown. Entry opens only once the
+// organizer has scheduled the event and approved the funded pool, the rules and eligibility (CONTEST_START and
+// CONTEST_PRIZES_APPROVED=1; a preview server is always a practice event). Payouts are sent by hand outside the app;
+// this file records them against the approved amount and the confirmed address.
 import { randomBytes, createHash } from 'node:crypto';
-import { RULES_VERSION, scoreRun, rankRows, PRIZE_LAMPORTS, PRIZE_POOL_LAMPORTS, solText } from '../public/contest-rules.js';
+import { RULES_VERSION, scoreRun, rankRows, PRIZE_LAMPORTS, PRIZE_POOL_LAMPORTS, solText, prizeRows } from '../public/contest-rules.js';
 import { isMint, isSignature, isOnCurve, base58Decode, base58Encode } from './board/solana.js';
 import { verifyRun, VerifyError } from './verify.js';
 import { arenaRole } from '../public/roles.js';
@@ -28,7 +29,7 @@ export const PLACES = PRIZE_LAMPORTS.length;
  * and 5 scored runs.
  *   CONTEST_START (ISO, UTC)  CONTEST_HOURS (24)  CONTEST_ATTEMPTS (5)
  *   CONTEST_PRIZES_APPROVED=1: the organizer has funded the 2.45 SOL pool and approved the rules and eligibility.
- *   Ignored in preview (CONTEST_PREVIEW=1), which is always a practice event.
+ *   Both are needed to open entry. Approval is ignored in preview (CONTEST_PREVIEW=1), which is always a practice event.
  */
 export function contestConfig(env = process.env, now = Date.now()) {
   const start = env.CONTEST_START ? Date.parse(env.CONTEST_START) : Math.floor(now / HOUR) * HOUR;
@@ -40,9 +41,10 @@ export function contestConfig(env = process.env, now = Date.now()) {
     startsAt, endsAt: startsAt + hours * HOUR, attempts: Math.max(1, Math.min(20, Number(env.CONTEST_ATTEMPTS) || 5)),
     seed: createHash('sha256').update(`${id}:${RULES_VERSION}`).digest('hex').slice(0, 16),
     verification: 'replay', // every result comes from the server's replay of the run's inputs
-    // an event exists only when the organizer schedules one (CONTEST_START) or on a preview server: a server without it
-    // shows the rules and says the challenge is not scheduled, instead of starting a new event at every restart
-    scheduled: !!env.CONTEST_START || env.CONTEST_PREVIEW === '1',
+    // an event exists only when the organizer schedules one and approves its funded pool (CONTEST_START and
+    // CONTEST_PRIZES_APPROVED=1), or on a preview server. Otherwise the page shows the rules and the prize schedule, says
+    // the challenge is not scheduled and keeps entry closed, instead of starting a new event at every restart
+    scheduled: env.CONTEST_PREVIEW === '1' || (!!env.CONTEST_START && env.CONTEST_PRIZES_APPROVED === '1'),
     prizes: { places: PLACES, unit: 'sol', lamports: [...PRIZE_LAMPORTS], poolLamports: PRIZE_POOL_LAMPORTS, approved: env.CONTEST_PRIZES_APPROVED === '1' && env.CONTEST_PREVIEW !== '1' },
   };
 }
@@ -307,7 +309,7 @@ export function prizeList(c) {
   return c.prizes.lamports.map((l, k) => ({ place: k + 1, lamports: l, sol: solText(l) }));
 }
 
-const prizesOut = (c) => ({ shown: true, list: prizeList(c), unit: 'sol', poolLamports: c.prizes.poolLamports, pool: solText(c.prizes.poolLamports), approved: c.prizes.approved });
+const prizesOut = (c) => ({ shown: true, list: prizeList(c), rows: prizeRows(c.prizes.lamports).map(({ place, prize, lamports }) => ({ place, prize, lamports })), unit: 'sol', poolLamports: c.prizes.poolLamports, pool: solText(c.prizes.poolLamports), approved: c.prizes.approved });
 export function publicView(c, { token, now }) {
   const st = statusOf(c, now);
   const live = st === 'live' || st === 'upcoming';
@@ -318,8 +320,8 @@ export function publicView(c, { token, now }) {
   return {
     id: c.id, name: c.name, status: st, serverNow: now, startsAt: c.startsAt, endsAt: c.endsAt, frozenAt: c.frozenAt, closeoutSimulated: !!c.closeoutSimulated,
     attempts: c.attempts, rulesVersion: c.rulesVersion, seed: c.seed, verification: c.verification, practice: !c.prizes.approved,
-    // players see prizes only once the organizer approved the funded pool, rules and eligibility; until then it is a practice event
-    prizes: c.prizes.approved ? prizesOut(c) : { shown: false, approved: false },
+    // the SOL schedule is always shown; `approved` says whether this server pays it (never on a preview server)
+    prizes: prizesOut(c),
     lineups: c.lineups.map((five) => five.map(({ id, ticker, name, art, role, tier, colors, glyph, live: l }) => ({ id, ticker, name, art, role, tier, colors, glyph, mint: l?.mint ?? null }))),
     board: rows.slice(0, 50).map(({ rank, name, wins, points, best, used, flagged, id }) => ({ rank, name, wins, points, best, used, flagged, me: !!e && id === e.id })),
     entrants: rows.length,
@@ -327,9 +329,10 @@ export function publicView(c, { token, now }) {
       id: e.id, name: e.name, rank: meRow?.rank ?? null, wins: meRow?.wins ?? 0, points: meRow?.points ?? 0, used: mineRuns.length, left: Math.max(0, c.attempts - mineRuns.length),
       open: mineRuns.find((r) => r.state === 'open')?.id ?? null,
       runs: mineRuns.map((r) => ({ id: r.id, n: r.n, state: r.state, win: r.score?.win ?? 0, points: r.score?.points ?? 0, closedAt: r.closedAt ?? null })),
-      payout: c.payouts.find((p) => p.entrantId === e.id) ? (({ place, lamports, wallet, walletConfirmed, status, test, tx }) => ({ place, wallet, walletConfirmed, status, test, ...(c.prizes.approved ? { lamports, sol: solText(lamports), tx } : {}) }))(c.payouts.find((p) => p.entrantId === e.id)) : null,
+      payout: c.payouts.find((p) => p.entrantId === e.id) ? (({ place, lamports, wallet, walletConfirmed, status, test, tx }) => ({ place, wallet, walletConfirmed, status, test, lamports, sol: solText(lamports), tx }))(c.payouts.find((p) => p.entrantId === e.id)) : null,
     } : null,
-    winners: c.review.confirmedAt ? c.payouts.map(({ place, name, lamports, status, test }) => ({ place, name, status, test, ...(c.prizes.approved ? { lamports, sol: solText(lamports) } : {}) })) : null,
+    // confirmed winners are public, with each sent payout's transaction signature so anyone can check it on chain
+    winners: c.review.confirmedAt ? c.payouts.map(({ place, name, lamports, status, test, tx }) => ({ place, name, status, test, lamports, sol: solText(lamports), tx: tx ?? null })) : null,
     live,
   };
 }
