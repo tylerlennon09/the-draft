@@ -1,23 +1,25 @@
 # Bag Breach 24-hour leaderboard (PvE)
 
 The rules, integrity model, settings and payout flow for the free 24-hour Bag Breach challenge. It implements
-docs/BAG_BREACH_PVE_REWARDS.md. **Status: simulated.** The standings are labelled simulated everywhere they show,
-and prize amounts are mock values. Nothing is paid from this build.
+docs/BAG_BREACH_PVE_REWARDS.md. **Status: practice event, simulated.** Players see "Practice event · no live prizes"
+and no prize amounts anywhere. Nothing is paid from this build.
 
 ## What a player sees (`/leaderboard.html`)
 
 - Time remaining to the cutoff, from the server clock.
 - Provisional rank, wins, points and scored runs left. After the cutoff: frozen rank. After review: final rank.
-- The prize for each of the three places, in its own units: N project tokens (or the token's symbol once a
-  mint is set) and, if enabled, SOL as a separate option. SOL is never shown as a conversion of the token prize.
+- A compact scoreboard first (status, countdown, Start or Resume run, standings); lineups and rules lower down.
+- No prizes. Prize settings exist for organizers only and stay off the public API (`prizes.shown: false`) while
+  `approved` is false, which it always is in code.
 - The challenge: both fixed fives and the seed. The rules, scoring and the published tiebreak.
 - Join with a name: free, no wallet, no purchase, no token holding. The entry token stays in this browser
   (`localStorage dn:contest`).
 - Start a scored run. It opens `/breach.html?run=<id>` with the event's lineups and seed. A run counts as soon as
   it starts.
-- A confirmed winner pastes a Solana public address. Players never sign, connect or approve anything.
+- The winner's address form shows only once prizes are approved (never, in this build). Players never sign,
+  connect or approve anything.
 
-Home shows a one-line teaser with time left and the prize per place.
+Home links the challenge as a small secondary nav item marked "practice". There is no prize teaser.
 
 ## Rules (`public/contest-rules.js`, version `bag-breach-pve-1`)
 
@@ -92,17 +94,15 @@ To make results verifiable:
 Until all four are done, the leaderboard stays labelled **Simulated standings**. If a real prize ever has to go
 out before then, the organizer would be paying on browser-reported results.
 
-## Prizes and payouts
+## Prizes and payouts (organizer test settings only)
 
-- Equal prizes for the three places, configurable: `CONTEST_TOKEN_AMOUNT` (default 100,000),
-  `CONTEST_TOKEN_SYMBOL`, `CONTEST_TOKEN_MINT`.
-- With no mint set, the page shows a mock token prize. SOL is a separate option: `CONTEST_SOL_AMOUNT` (default
-  0.5; 0 turns it off) and `CONTEST_PRIZE_UNIT=sol` to make it the default unit. The organizer can switch the unit
-  for each place before sending.
-- Payouts come from tokens the organizer already holds, sent by hand outside the app. The app never holds keys,
+- Nothing about prizes reaches players. `publicView` returns `prizes: { shown: false }` and drops payout amounts until
+  `approved` is true; `approved` is false in code and changing it needs a reviewed PR, not an environment flag.
+- Organizers can still set test prizes to exercise the ledger: `CONTEST_TOKEN_AMOUNT`, `CONTEST_TOKEN_SYMBOL`,
+  `CONTEST_TOKEN_MINT`, `CONTEST_SOL_AMOUNT`, `CONTEST_PRIZE_UNIT=sol`. **No amount and no denomination are chosen by
+  default**: unset shows "Not set" on the organizer page, and the SOL option is off.
+- Payouts would come from tokens the organizer already holds, sent by hand outside the app. The app never holds keys,
   never signs, and never sends anything.
-- `approved` is false in code. Amounts stay mock until Socio approves the mint and the funded pool, and that
-  approval needs a code change reviewed in a PR, not an environment flag.
 - Ledger flow (`/contest-admin.html`):
   1. The cutoff freezes the standings.
   2. The organizer clears or excludes each flagged run, and can disqualify or reinstate entrants.
@@ -125,8 +125,8 @@ out before then, the organizer would be paying on browser-reported results.
 | `CONTEST_START` | top of the current UTC hour | ISO time the 24-hour window opens |
 | `CONTEST_HOURS` | 24 | |
 | `CONTEST_ATTEMPTS` | 5 | scored runs per entrant (1–20) |
-| `CONTEST_TOKEN_AMOUNT` / `_SYMBOL` / `_MINT` | 100000 / project tokens / unset | |
-| `CONTEST_SOL_AMOUNT` | 0.5 | 0 turns the SOL option off |
+| `CONTEST_TOKEN_AMOUNT` / `_SYMBOL` / `_MINT` | unset / unset / unset | organizer test settings, never shown to players |
+| `CONTEST_SOL_AMOUNT` | unset (off) | organizer test setting |
 | `CONTEST_PRIZE_UNIT` | token | `token` or `sol` |
 | `CONTEST_ADMIN_KEY` | unset | unset = no organizer routes |
 | `CONTEST_PREVIEW` | unset | `1` turns on test tools (see below) and lifts the entry limit. Never set this on production. |
@@ -144,7 +144,7 @@ one costs money and needs approval.
 
 ## Still waiting on approval
 
-- Socio has to approve the project token's mint, the amount, and a funded organizer wallet. Until then the prizes are mock.
+- Any prized event needs Socio's approval of the amount, the unit and a funded organizer wallet, plus a reviewed code change. Until then it is a practice event with no live prizes.
 - Server replay verification is not built yet (see above).
 - Merge to main and the Render deploy haven't happened.
 - No real payout has been sent.

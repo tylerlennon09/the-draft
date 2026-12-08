@@ -184,3 +184,20 @@ test('bag on a deliberate switch: close hands it over, far or blocked walks it o
   assert.equal(bagOnSwitch({ ...base, carrierSide: 1 }), 'none', 'enemy carrier');
   assert.equal(bagOnSwitch({ ...base, nextIsCarrier: true }), 'none', 'switching to the carrier');
 });
+
+test('every arena role names its in-match job in one concrete line for the draft card', () => {
+  for (const [key, r] of Object.entries(ARENA_ROLES)) {
+    assert.equal(typeof r.job, 'string', `${key} has a job line`);
+    assert.ok(r.job.length > 20 && r.job.length <= 80, `${key} job line is one short sentence`);
+    assert.ok(!/prize|token|\$/i.test(r.job), `${key} job line is about play, not money`);
+  }
+  assert.match(ARENA_ROLES.Runner.job, /bag/); assert.match(ARENA_ROLES.Anchor.job, /door/); assert.match(ARENA_ROLES.Marksman.job, /long lane/);
+});
+
+test('the public site shows no placeholder prize amounts', async () => {
+  const { readFile } = await import('node:fs/promises');
+  for (const f of ['public/index.html', 'public/leaderboard.html', 'public/leaderboard.js', 'public/app.js', 'public/breach.js', 'public/contest-rules.js']) {
+    const text = await readFile(new URL(`../${f}`, import.meta.url), 'utf8');
+    assert.ok(!/project tokens|mock prize|Prizes are mock|100,000|0\.5 SOL/i.test(text), `${f} has no placeholder prize text`);
+  }
+});

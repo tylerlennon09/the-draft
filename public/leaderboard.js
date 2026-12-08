@@ -1,5 +1,5 @@
-// The 24-hour Bag Breach challenge: countdown, standings, my rank, prize per place, join and start a scored run,
-// and the winner's address form. The server owns every number here; this page only shows it.
+// The 24-hour Bag Breach challenge (a practice event while prizes are unapproved): countdown, start or resume a
+// scored run, standings and my rank. The winner's address form shows only once prizes are approved. The server owns every number here; this page only shows it.
 import { SCORING, RANKING_TEXT, RULE_LINES, RULES_VERSION } from '/contest-rules.js';
 import { arenaRole } from '/roles.js';
 import { TIERS } from '/tiers.js';
@@ -34,11 +34,8 @@ async function load() {
 
 function paint() {
   const v = view;
-  $('#sim').hidden = v.verification === 'verified' && v.prizes.approved;
-  // prizes, in their own units; SOL is a separate option, never a conversion
-  $('#prize-note').innerHTML = `${v.prizes.tokenMock ? '<span class="mock">mock values</span> ' : ''}top 3 with at least one win · equal prizes`;
-  $('#places').innerHTML = v.prizes.list.map((p) => `<li><span class="lb-place">${['1st', '2nd', '3rd'][p.place - 1] ?? `#${p.place}`}</span><b>${esc(p.token)}</b>${p.sol ? `<small>or ${esc(p.sol)} instead</small>` : ''}</li>`).join('')
-    + `<li class="lb-prize-fine">Token prizes come from tokens the organizer already holds${v.prizes.tokenMint ? ` (mint <span class="mono">${esc(v.prizes.tokenMint)}</span>)` : ''}.${v.prizes.solOption ? ' SOL is a separate option the organizer may pay instead; it is not a conversion of the token prize.' : ''}</li>`;
+  // prizes appear only once approved; until then this is a practice event
+  $('#status-pill').textContent = v.prizes.shown ? `${v.verification === 'verified' ? 'Verified' : 'Simulated'} standings` : 'Practice event · no live prizes';
   // board
   $('#board-state').textContent = `${STATUS[v.status] ?? v.status} · ${v.entrants} entrant${v.entrants === 1 ? '' : 's'}`;
   $('#board').innerHTML = v.board.map((r) => `<tr class="${r.me ? 'me' : ''}${r.rank <= 3 && r.wins > 0 ? ' top' : ''}"><td>${r.rank}</td><th scope="row">${esc(r.name)}${r.me ? ' <span class="lb-you">you</span>' : ''}${r.flagged ? ' <span class="lb-flag" title="A run is waiting for organizer review">review</span>' : ''}</th><td>${r.wins}</td><td>${r.points}</td><td>${r.best}</td><td>${r.used}/${v.attempts}</td></tr>`).join('');
@@ -48,12 +45,12 @@ function paint() {
   $('#f-join').hidden = !!v.me || !open;
   const body = $('#me-body'); body.hidden = !v.me && open;
   if (v.me) {
-    const m = v.me, place = m.rank && m.rank <= 3 && m.wins > 0 ? v.prizes.list[m.rank - 1] : null;
+    const m = v.me, top = m.rank && m.rank <= 3 && m.wins > 0;
     body.innerHTML = `<div class="lb-mecard">
         <div><small>${v.status === 'confirmed' ? 'Final rank' : v.frozenAt ? 'Frozen rank' : 'Provisional rank'}</small><b>${m.rank ? `#${m.rank}` : '–'}</b><span>${m.rank ? `of ${v.entrants}` : "after your first scored run"}</span></div>
         <div><small>Wins</small><b>${m.wins}</b></div><div><small>Points</small><b>${m.points}</b></div><div><small>Scored runs left</small><b>${m.left}</b><span>of ${v.attempts}</span></div>
       </div>
-      <p class="lb-placing">${place ? `In a prize spot right now: <b>${esc(place.token)}</b>${place.sol ? ` (or ${esc(place.sol)})` : ''}${v.prizes.tokenMock ? ' <span class="mock">mock</span>' : ''}.` : m.wins ? 'Outside the top 3 right now.' : 'Win a run to reach the prize spots.'}</p>
+      <p class="lb-placing">${top ? `Top 3 right now: <b>#${m.rank}</b>.` : m.wins ? 'Outside the top 3 right now.' : 'Win a run to get on the board.'}</p>
       <div class="lb-actions">
         ${open && m.open ? `<a class="btn primary big" href="/breach.html?run=${encodeURIComponent(m.open)}">Resume scored run</a>` : ''}
         ${open && !m.open && m.left > 0 ? `<button class="btn primary big" type="button" id="start-run">Start scored run ${m.used + 1} of ${v.attempts}</button>` : ''}
@@ -62,12 +59,12 @@ function paint() {
       </div>
       ${open ? '<p class="muted lb-warn">A scored run counts as soon as it starts. Leaving or letting it expire (30 minutes) scores it as a loss.</p>' : ''}
       ${m.runs.length ? `<details class="lb-runs"><summary>Your runs</summary><ol>${m.runs.map((r) => `<li>Run ${r.n}: <b>${esc(runText(r))}</b>${r.closedAt ? ` · ${esc(when(r.closedAt))}` : ''}</li>`).join('')}</ol></details>` : ''}
-      ${payoutBox(m.payout)}
+      ${v.prizes.shown ? payoutBox(m.payout) : m.payout ? `<p class="lb-placing"><b>You placed ${['1st', '2nd', '3rd'][m.payout.place - 1]}.</b> Practice event: no prize.</p>` : ''}
       <p class="muted lb-name">Playing as <b>${esc(m.name)}</b>. <button type="button" class="linkish" id="rename">Change name</button></p>`;
   } else if (!open) body.innerHTML = `<p class="muted">${v.status === 'upcoming' ? 'Entry opens when the challenge starts.' : 'Entry is closed. The standings are frozen.'}</p>`, body.hidden = false;
   // winners (after confirmation)
   if (v.winners) {
-    $('#board-state').innerHTML += ` · <span class="lb-winners">Winners: ${v.winners.map((w) => `${['1st', '2nd', '3rd'][w.place - 1]} ${esc(w.name)} (${esc(PAY[w.status] ?? w.status)}${w.test ? ', test' : ''})`).join(' · ')}</span>`;
+    $('#board-state').innerHTML += ` · <span class="lb-winners">Top 3: ${v.winners.map((w) => `${['1st', '2nd', '3rd'][w.place - 1]} ${esc(w.name)}${v.prizes.shown ? ` (${esc(PAY[w.status] ?? w.status)}${w.test ? ', test' : ''})` : ''}`).join(' · ')}</span>`;
   }
   // challenge
   $('#seed-line').innerHTML = `Seed <span class="mono">${esc(v.seed)}</span> · round 1 you attack, round 2 you defend, a split plays one short deciding round.`;
@@ -82,7 +79,7 @@ function payoutBox(p) {
   const steps = ['awaiting_wallet', 'wallet_submitted', 'ready', 'sent'], at = steps.indexOf(p.status);
   return `<section class="lb-payout" aria-label="Your prize">
     <h3>You placed ${['1st', '2nd', '3rd'][p.place - 1]}${p.test ? ' <span class="mock">test data</span>' : ''}</h3>
-    <p>Prize: <b>${esc(view.prizes.list[p.place - 1]?.[p.unit === 'sol' ? 'sol' : 'token'] ?? '')}</b></p>
+    <p>Prize: <b>${esc(view.prizes.list?.[p.place - 1]?.[p.unit === 'sol' ? 'sol' : 'token'] ?? '')}</b></p>
     <ol class="lb-steps">${steps.map((s, k) => `<li class="${k < at ? 'done' : k === at ? 'now' : ''}">${esc(PAY[s])}</li>`).join('')}</ol>
     ${p.status !== 'sent' ? `<form id="f-wallet" class="lb-row"><label class="sr" for="wallet">Solana address</label><input id="wallet" class="mono" placeholder="Your Solana public address" value="${esc(p.wallet ?? '')}" spellcheck="false" maxlength="64" required><button class="btn primary" type="submit">${p.wallet ? 'Update address' : 'Send address'}</button></form>
       <p class="muted">Paste only your public address. Nobody from Draft Night will ask you to sign, connect or approve anything.</p>` : ''}

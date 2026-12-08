@@ -37,8 +37,9 @@
   <div class="bb-crosshair" id="crosshair" aria-hidden="true"></div>
   <div class="bb-incoming" id="incoming" aria-hidden="true"></div>
 
-  <canvas class="bb-mini" id="mini" width="240" height="170" aria-label="Minimap"></canvas>
+  <canvas class="bb-mini" id="mini" width="170" height="240" aria-label="Minimap"></canvas>
   <div class="bb-labels" id="labels" aria-hidden="true"></div>
+  <div class="bb-play" id="play" aria-live="polite" hidden></div>
   <div class="bb-ko" id="ko" aria-live="polite" hidden><small id="ko-kicker">Takedown</small><b id="ko-text"></b></div>
 
   <section class="bb-dock" aria-label="Your squad">
@@ -141,7 +142,8 @@
   <p class="result-why" id="result-why"></p>
   <div class="result-mvp" id="result-mvp" hidden></div>
   <p class="result-play" id="result-play"></p>
-  <table class="result-table" id="result-table" hidden><thead><tr><th scope="col">Your five</th><th scope="col">Takedowns</th><th scope="col">Damage</th><th scope="col">Bag</th></tr></thead><tbody></tbody></table>
+  <div class="result-plays" id="result-plays" hidden></div>
+  <table class="result-table" id="result-table" hidden><thead><tr><th scope="col">Your five</th><th scope="col">Takedowns</th><th scope="col">Damage</th><th scope="col">Bag</th><th scope="col">Plays</th></tr></thead><tbody></tbody></table>
   <ol class="result-rounds" id="result-rounds"></ol>
   <div class="result-contest" id="result-contest" hidden></div>
   <div class="dialog-actions" id="result-actions"></div>

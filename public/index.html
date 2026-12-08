@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f6f4ee">
-<title>Draft Night</title>
+<meta name="theme-color" content="#0d4f52">
+<title>Bag Breach · Draft five coins. Plant the bag.</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 </head>
@@ -14,17 +14,18 @@
 <div id="v-home" class="view" hidden>
   <section class="hx" aria-labelledby="home-title">
     <figure class="hx-bg" id="replay">
-      <img id="replay-still" src="/media/home-play.jpg" alt="Bag Breach in play: the Runner carries the bag up A Long with two teammates beside it" width="1280" height="720" decoding="async" fetchpriority="high">
+      <img id="replay-still" src="/media/home-play.jpg" alt="Bag Breach in play: the Runner carries the bag up A Long toward the top of the screen with the squad behind it" width="1280" height="720" decoding="async" fetchpriority="high">
       <video id="replay-video" muted playsinline loop preload="none" poster="/media/home-play.jpg" aria-label="Replay of one Bag Breach play: switch to the Runner, push A Long with the squad, plant the bag" hidden></video>
     </figure>
     <header class="hx-nav">
-      <a class="home-brand" href="/"><span aria-hidden="true"></span>Draft Night</a>
-      <nav aria-label="Main navigation"><a href="/leaderboard.html">24-hour challenge</a><a href="#how-to-play">How to play</a><button type="button" class="linkish" id="home-history" hidden>Recent matches</button></nav>
+      <!-- "Bag Breach" is a proposed name: change it here, in <title> and in the kicker below -->
+      <a class="home-brand" href="/"><span aria-hidden="true"></span>Bag Breach</a>
+      <nav aria-label="Main navigation"><a href="#how-to-play">How to play</a><a class="hx-chal" href="/leaderboard.html">24-hour challenge <small>practice</small></a><button type="button" class="linkish" id="home-history" hidden>Recent matches</button></nav>
     </header>
     <div class="hx-panel">
-      <p class="hx-kicker"><span class="hx-tag">Bag Breach</span> 5 v 5 · real Pump.fun coins</p>
+      <p class="hx-kicker"><span class="hx-tag">Bag Breach</span> 5 v 5 · real Pump.fun coins · free</p>
       <h1 id="home-title">Draft five coins. Plant the bag.</h1>
-      <p class="hx-lede">Pick five real meme coins, switch between them on the field, and breach Bot 1's site. Bigger caps swing bigger red candles.</p>
+      <p class="hx-lede">Pick five real meme coins. Each one plays its role on the field: the Runner gets the bag there, the Anchor holds the door, the Marksman covers the long lane. Switch to any of them and breach Bot 1's site.</p>
       <form id="f-create" class="hx-play">
         <button class="btn primary hx-cta" type="submit" value="solo" id="play-bot">Play Bag Breach</button>
         <div class="hx-alt">
@@ -35,11 +36,10 @@
       <p class="hx-setup" id="setup-note" hidden></p>
       <p class="home-play-note" id="home-play-note">With a friend, you draft together. The arena is solo practice for each of you against Bot 1.</p>
       <div id="home-resume" class="home-resume" hidden></div>
-      <a class="hx-contest" id="home-contest" href="/leaderboard.html" hidden></a>
     </div>
     <ol class="hx-steps" id="replay-steps" aria-label="What happens in the replay">
-      <li data-t="0"><b>Switch</b> to your Runner and take the bag</li>
-      <li data-t="2.5"><b>Push</b> A Long with two teammates beside you</li>
+      <li data-t="0"><b>Carry</b> the bag with your Runner</li>
+      <li data-t="2.5"><b>Push</b> A Long with the squad behind you</li>
       <li data-t="9.5"><b>Plant</b> on Site A while the squad holds</li>
     </ol>
     <button class="hx-pp" id="replay-toggle" type="button" aria-pressed="false" hidden>Pause replay</button>
@@ -55,9 +55,10 @@
       <div class="hv-head"><h2 id="roles-title">Role decides the job. Market cap decides the candle.</h2>
         <p>The draft board is the latest Pump.fun coins, checked on Solana. The top four caps swing a Red Sweep; the cheapest six still carry the bag and hold the site.</p></div>
       <div class="hv-role-grid">
-        <article class="hv-role"><span class="role r-Runner">Runner</span><h3>Gets the bag there</h3><p>Fastest coin on the field, plants 35% faster.</p><p class="hv-candle"><i class="tier-dot wick"></i><b>Wick</b> quick candle that marks a defender for your squad</p></article>
-        <article class="hv-role"><span class="role r-Brawler">Brawler</span><h3>Wins the doorway</h3><p>Most damage inside 5 m. Leads the push.</p><p class="hv-candle"><i class="tier-dot sweep"></i><b>Red Sweep</b> 3 m blast after a 1 s windup, two a round</p></article>
-        <article class="hv-role"><span class="role r-Anchor">Anchor</span><h3>Holds the site</h3><p>Takes 40% less damage standing still. Defuses faster.</p><p class="hv-candle"><i class="tier-dot flush"></i><b>Flush</b> three-candle burst down the lane</p></article>
+        <article class="hv-role"><span class="role r-Runner">Runner</span><h3>Gets the bag there</h3><p>Grabs a dropped bag first and runs it in. Fastest coin on the field, plants 35% faster.</p><p class="hv-candle"><i class="tier-dot wick"></i><b>Wick</b> quick candle that marks a defender for your squad</p></article>
+        <article class="hv-role"><span class="role r-Brawler">Brawler</span><h3>Wins the doorway</h3><p>Walks point ahead of the bag and takes the close fight. Most damage inside 5 m.</p><p class="hv-candle"><i class="tier-dot sweep"></i><b>Red Sweep</b> 3 m blast after a 1 s windup, two a round</p></article>
+        <article class="hv-role"><span class="role r-Anchor">Anchor</span><h3>Holds the door</h3><p>Holds the site entrance once the bag is down. Takes 40% less damage standing still, defuses 30% faster.</p><p class="hv-candle"><i class="tier-dot flush"></i><b>Flush</b> three-candle burst down the lane</p></article>
+        <article class="hv-role"><span class="role r-Marksman">Marksman</span><h3>Covers the long lane</h3><p>Hangs back on the lane and picks defenders from range. Heavy shots, accurate standing still.</p><p class="hv-candle"><i class="tier-dot flush"></i><b>Callouts</b> a long-lane pick shows on screen and in the recap</p></article>
       </div>
     </section>
 

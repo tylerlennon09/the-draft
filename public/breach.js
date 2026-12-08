@@ -11,6 +11,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '
 // reduced effects: the system setting, or the pause-menu switch (stored on this browser)
 let reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || localStorage.getItem('bb:fx') === 'low';
 const touchUI = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
+if (new URLSearchParams(location.search).has('qa') && new URLSearchParams(location.search).has('film')) document.body.classList.add('film'); // QA footage: arena and play callouts only
 
 // ======================= MAP =======================
 // x runs west (attack spawn) to east (defender spawn); z runs north (Site A) to south (Site B).
@@ -140,39 +141,46 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setPixelRatio(Math.min(devicePixelRatio, touchUI ? 1.5 : 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd7e6da); scene.fog = new THREE.Fog(0xd7e6da, 48, 100);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8fd6cf); scene.fog = new THREE.Fog(0x8fd6cf, 52, 110);
 const camera = new THREE.PerspectiveCamera(48, 1, .1, 200);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8d927e, 1.35));
+scene.add(new THREE.HemisphereLight(0xffffff, 0x5f8a55, 1.4));
 const sun = new THREE.DirectionalLight(0xfff6e6, 2.4); sun.position.set(-14, 26, 10); sun.castShadow = true;
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 22, bottom: -22, near: 1, far: 70 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; sun.shadow.normalBias = .02;
 scene.add(sun);
 
-const COL = { mint: 0xa7d9b5, sand: 0xe6ba87, bad: 0xff6a4d, out: 0x4b514a };
+const COL = { mint: 0x4fe3d2, sand: 0xffa24a, bad: 0xff6a4d, out: 0x4b514a };
 const landmarkBlink = [];
-const SITE_COL = { A: { hex: 0xe39a4c, css: '#c8701f' }, B: { hex: 0x7fc79a, css: '#2f8a57' } };
-function groundTexture() {
+const SITE_COL = { A: { hex: 0xf28a2e, css: '#d8620e' }, B: { hex: 0x33b8d0, css: '#0f7f99' } };
+const groundCache = new Map();
+function groundTexture(fx = 1) {
+  if (groundCache.has(fx)) return groundCache.get(fx);
+  const turn = fx > 0 ? Math.PI / 2 : -Math.PI / 2; // text reads left to right on screen, top toward the far side
   const c = document.createElement('canvas'); c.width = 1536; c.height = 1088; const g = c.getContext('2d');
   const sx = c.width / (MAP.maxX - MAP.minX), sz = c.height / (MAP.maxZ - MAP.minZ), X = (x) => (x - MAP.minX) * sx, Z = (z) => (z - MAP.minZ) * sz;
-  g.fillStyle = '#b9c2b0'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#79bd5a'; g.fillRect(0, 0, c.width, c.height);
+  // mown stripes across the turf
+  for (let x = MAP.minX, n = 0; x < MAP.maxX; x += 3, n++) if (n % 2) { g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(X(x), 0, 3 * sx, c.height); }
   for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? '255,255,255' : '0,0,0'},${Math.random() * .035})`; g.fillRect(Math.random() * c.width, Math.random() * c.height, 3 + Math.random() * 14, 3 + Math.random() * 14); }
   g.strokeStyle = 'rgba(30,44,36,.07)'; g.lineWidth = 2;
   for (let x = MAP.minX; x <= MAP.maxX; x += 2) { g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), c.height); g.stroke(); }
   for (let z = MAP.minZ; z <= MAP.maxZ; z += 2) { g.beginPath(); g.moveTo(0, Z(z)); g.lineTo(c.width, Z(z)); g.stroke(); }
   // lanes and zones
-  g.fillStyle = 'rgba(47,138,87,.12)'; g.fillRect(X(-24), Z(-5), X(-15) - X(-24), Z(5) - Z(-5));
-  g.fillStyle = 'rgba(200,112,31,.12)'; g.fillRect(X(20.5), Z(-5), X(24) - X(20.5), Z(5) - Z(-5));
+  g.fillStyle = 'rgba(14,124,128,.42)'; g.fillRect(X(-24), Z(-5), X(-15) - X(-24), Z(5) - Z(-5));
+  g.fillStyle = 'rgba(232,118,24,.38)'; g.fillRect(X(20.5), Z(-5), X(24) - X(20.5), Z(5) - Z(-5));
   // sites: A is warm (sand, hazard stripes), B is cool (sage, tiles)
+  g.fillStyle = '#e6dcc2'; for (const s of Object.values(SITES)) { g.beginPath(); g.arc(X(s.x), Z(s.z), (SITE_R + 2.2) * sx, 0, 7); g.fill(); }
   for (const [k, s] of Object.entries(SITES)) {
     const col = SITE_COL[k];
     g.save(); g.beginPath(); g.arc(X(s.x), Z(s.z), SITE_R * sx, 0, 7); g.clip();
-    if (k === 'A') { g.fillStyle = 'rgba(227,154,76,.22)'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = 'rgba(200,112,31,.25)'; g.lineWidth = 10; for (let d = -c.height; d < c.width; d += 30) { g.beginPath(); g.moveTo(d, 0); g.lineTo(d + c.height, c.height); g.stroke(); } }
-    else { g.fillStyle = 'rgba(127,199,154,.24)'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = 'rgba(47,138,87,.22)'; g.lineWidth = 3; for (let x = 0; x < c.width; x += sx) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, c.height); g.stroke(); } for (let z = 0; z < c.height; z += sz) { g.beginPath(); g.moveTo(0, z); g.lineTo(c.width, z); g.stroke(); } }
+    if (k === 'A') { g.fillStyle = 'rgba(242,138,46,.28)'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = 'rgba(216,98,14,.3)'; g.lineWidth = 10; for (let d = -c.height; d < c.width; d += 30) { g.beginPath(); g.moveTo(d, 0); g.lineTo(d + c.height, c.height); g.stroke(); } }
+    else { g.fillStyle = 'rgba(51,184,208,.30)'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = 'rgba(15,127,153,.28)'; g.lineWidth = 3; for (let x = 0; x < c.width; x += sx) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, c.height); g.stroke(); } for (let z = 0; z < c.height; z += sz) { g.beginPath(); g.moveTo(0, z); g.lineTo(c.width, z); g.stroke(); } }
     g.restore();
     g.strokeStyle = col.css; g.lineWidth = 8; g.setLineDash([22, 14]); g.beginPath(); g.arc(X(s.x), Z(s.z), SITE_R * sx, 0, 7); g.stroke(); g.setLineDash([]);
-    g.fillStyle = col.css; g.globalAlpha = .7; g.font = `900 ${Math.round(4 * sx)}px Arial Black, Impact, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(k, X(s.x), Z(s.z)); g.globalAlpha = 1;
+    g.fillStyle = col.css; g.globalAlpha = .7; g.font = `900 ${Math.round(4 * sx)}px Arial Black, Impact, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.save(); g.translate(X(s.x), Z(s.z)); g.rotate(turn); g.fillText(k, 0, 0); g.restore(); g.globalAlpha = 1;
   }
   // painted routes out of the attack spawn: A long, mid (splitting to A and B), B long
   const route = (pts, css, label, at = 0) => {
+    g.strokeStyle = 'rgba(232,222,196,.9)'; g.lineWidth = 2.8 * sx; g.lineJoin = g.lineCap = 'round'; g.beginPath(); pts.forEach(([x, z], n) => (n ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)))); g.stroke();
     g.strokeStyle = css; g.lineWidth = 7; g.globalAlpha = .55; g.setLineDash([26, 18]); g.lineCap = 'round';
     g.beginPath(); pts.forEach(([x, z], n) => (n ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z)))); g.stroke(); g.setLineDash([]);
     g.globalAlpha = .8; g.fillStyle = css;
@@ -180,20 +188,20 @@ function groundTexture() {
       const [ax, az] = pts[n - 1], [bx, bz] = pts[n], len = Math.hypot(bx - ax, bz - az), a = Math.atan2(Z(bz) - Z(az), X(bx) - X(ax));
       for (let d = 2.2; d < len - .6; d += 4.5) { const t = d / len; g.save(); g.translate(X(ax + (bx - ax) * t), Z(az + (bz - az) * t)); g.rotate(a); g.beginPath(); g.moveTo(16, 0); g.lineTo(-10, -14); g.lineTo(-4, 0); g.lineTo(-10, 14); g.closePath(); g.fill(); g.restore(); }
     }
-    if (label) { const [x, z] = pts[at]; g.globalAlpha = .9; g.font = `900 ${Math.round(1.15 * sx)}px Arial Black, Impact, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(label, X(x) + 8, Z(z) - .9 * sz); g.fillText(label, X(x) + 8, Z(z) - .9 * sz); }
+    if (label) { const [x, z] = pts[at]; g.globalAlpha = .9; g.font = `900 ${Math.round(1.15 * sx)}px Arial Black, Impact, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = 'rgba(255,255,255,.9)'; g.save(); g.translate(X(x) + 1.6 * sx, Z(z)); g.rotate(turn); g.strokeText(label, 0, 0); g.fillText(label, 0, 0); g.restore(); }
     g.globalAlpha = 1; g.lineCap = 'butt';
   };
   for (const [k, sgn] of [['A', -1], ['B', 1]]) {
     const css = SITE_COL[k].css;
-    route([[-19.6, 5.2 * sgn], [-17, 11.6 * sgn], [-13.6, 13.6 * sgn], [-9.6, 16 * sgn], [-3, 15.6 * sgn], [8, 15.5 * sgn], [12.5, 15.5 * sgn], [14.9, 13.9 * sgn]], css, `${k} LONG →`);
+    route([[-19.6, 5.2 * sgn], [-17, 11.6 * sgn], [-13.6, 13.6 * sgn], [-9.6, 16 * sgn], [-3, 15.6 * sgn], [8, 15.5 * sgn], [12.5, 15.5 * sgn], [14.9, 13.9 * sgn]], css, `${k} LONG`, 1);
     route([[8, 0], [11.4, 3.8 * sgn], [13, 7.2 * sgn], [14.8, 9.2 * sgn]], css, `${k}`, 1);
   }
-  route([[-19.4, 0], [-13.6, 0], [-3, -1.5], [3, -1.5], [8, 0]], 'rgba(36,52,42,.85)', 'MID →');
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  route([[-19.4, 0], [-13.6, 0], [-3, -1.5], [3, -1.5], [8, 0]], 'rgba(36,52,42,.85)', 'MID', 1);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; groundCache.set(fx, t); return t;
 }
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP.maxX - MAP.minX, MAP.maxZ - MAP.minZ), new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: .95 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-const skirt = new THREE.Mesh(new THREE.PlaneGeometry(140, 120), new THREE.MeshStandardMaterial({ color: 0xa6b09e })); skirt.rotation.x = -Math.PI / 2; skirt.position.y = -.02; scene.add(skirt);
+const skirt = new THREE.Mesh(new THREE.PlaneGeometry(160, 140), new THREE.MeshStandardMaterial({ color: 0x3f8f5a })); skirt.rotation.x = -Math.PI / 2; skirt.position.y = -.02; scene.add(skirt);
 // Walls are pale concrete with a dark footing and a light cap; waist cover takes a shape by where it sits
 // (crates on Site A, sandbags on Site B, barriers in mid, barrels on the connector). Collision is always the box.
 const boxMeshes = [];
@@ -213,10 +221,10 @@ for (const b of BOXES) {
   if (b.tall) {
     // site entrance walls carry the site's colour band
     const site = Math.abs(b.x - 11) < .1 ? (b.z < 0 ? 'A' : 'B') : null;
-    const wall = stdMat(0xc3c8bb); mats.push(wall);
+    const wall = stdMat(0xe3d6b6); mats.push(wall);
     const body = mesh(new THREE.BoxGeometry(b.w, b.h, b.d), wall, 0, b.h / 2, 0, grp);
-    const foot = stdMat(0x737a6d); mats.push(foot); mesh(new THREE.BoxGeometry(b.w + .06, .35, b.d + .06), foot, 0, .175, 0, grp);
-    const cap = stdMat(site ? SITE_COL[site].hex : 0x9aa396); mats.push(cap); mesh(new THREE.BoxGeometry(b.w + .1, site ? .3 : .12, b.d + .1), cap, 0, b.h + (site ? .15 : .06), 0, grp);
+    const foot = stdMat(0x1c6b68); mats.push(foot); mesh(new THREE.BoxGeometry(b.w + .06, .35, b.d + .06), foot, 0, .175, 0, grp);
+    const cap = stdMat(site ? SITE_COL[site].hex : 0x2aa79a); mats.push(cap); mesh(new THREE.BoxGeometry(b.w + .1, site ? .3 : .12, b.d + .1), cap, 0, b.h + (site ? .15 : .06), 0, grp);
     const lines = new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry), edgeMat); lines.position.y = b.h / 2; grp.add(lines);
   } else {
     const kind = coverKind(b), long = b.w >= b.d, L = Math.max(b.w, b.d), S = Math.min(b.w, b.d), rot = long ? 0 : Math.PI / 2;
@@ -239,13 +247,13 @@ for (const b of BOXES) {
       const shape = new THREE.Shape(); const w0 = S / 2, w1 = S * .22;
       shape.moveTo(-w0, 0); shape.lineTo(w0, 0); shape.lineTo(w0 * .8, .3); shape.lineTo(w1, b.h); shape.lineTo(-w1, b.h); shape.lineTo(-w0 * .8, .3); shape.closePath();
       const geom = new THREE.ExtrudeGeometry(shape, { depth: L, bevelEnabled: false }); geom.translate(0, 0, -L / 2); geom.rotateY(Math.PI / 2);
-      const conc = stdMat(0xa9aea2); mats.push(conc); mesh(geom, conc, 0, 0, 0, inner);
-      const stripe = stdMat(0xe6ba87); mats.push(stripe); mesh(new THREE.BoxGeometry(L * .3, .12, S * .5), stripe, 0, b.h - .06, 0, inner);
+      const conc = stdMat(0xdcd4c0); mats.push(conc); mesh(geom, conc, 0, 0, 0, inner);
+      const stripe = stdMat(0xff8a1f); mats.push(stripe); mesh(new THREE.BoxGeometry(L * .3, .12, S * .5), stripe, 0, b.h - .06, 0, inner);
     }
   }
   boxMeshes.push({ b, mats });
 }
-const rim = new THREE.MeshStandardMaterial({ color: 0x8d9688 });
+const rim = new THREE.MeshStandardMaterial({ color: 0x1c6b68 });
 for (const [x, z, w, d] of [[0, MAP.minZ - .3, 49.2, .6], [0, MAP.maxZ + .3, 49.2, .6], [MAP.minX - .3, 0, .6, 34.6], [MAP.maxX + .3, 0, .6, 34.6]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, d), rim); m.position.set(x, .7, z); m.receiveShadow = true; scene.add(m); }
 
 // Landmarks: a water tower behind Site A, a radio mast behind Site B, and lettered signboards on each site's entrance wall.
@@ -307,7 +315,7 @@ function makeUnit(card, side, i) {
   const art = new THREE.MeshStandardMaterial({ map: artTexture(card), roughness: .5 });
   const edge = new THREE.MeshStandardMaterial({ color: 0xc9a14a, metalness: .6, roughness: .35 });
   const coin = new THREE.Mesh(geo.coin, [edge, art, art]); coin.rotation.x = Math.PI / 2; coin.castShadow = true;
-  const rimM = new THREE.Mesh(geo.rimGeo, new THREE.MeshStandardMaterial({ color: ally ? 0x7fc79a : 0xd39a5c, metalness: .4, roughness: .4 }));
+  const rimM = new THREE.Mesh(geo.rimGeo, new THREE.MeshStandardMaterial({ color: ally ? 0x2fc9b8 : 0xf08a2c, metalness: .4, roughness: .4 }));
   coinGroup.add(coin, rimM);
   const nose = new THREE.Mesh(geo.nose, bodyMat); nose.rotation.x = Math.PI / 2; nose.position.set(0, .9, .46);
   const facing = new THREE.Group(); facing.add(nose);
@@ -326,7 +334,7 @@ function makeUnit(card, side, i) {
     order: { kind: ally ? 'escort' : 'hold', point: null }, goal: null, cd: rand() * .3, focus: null, seenAt: -99, react: 0,
     acting: null, flash: 0, still: 0, lastHitBy: null,
     loadout: loadoutOf(card), candle: candleState(loadoutOf(card)), candleAim: null, telegraph: null, markedUntil: -99, markSide: null, dodge: 0,
-    stats: { dmg: 0, kills: 0, candleHits: 0, where: null, plants: 0, defuses: 0 }, punch: 0,
+    stats: { dmg: 0, kills: 0, candleHits: 0, where: null, plants: 0, defuses: 0, plays: [] }, punch: 0, job: null, jobNow: null, holding: false, jobLag: 0,
   };
 }
 
@@ -400,7 +408,7 @@ function paintUI() {
   const kinds = new Set(units.filter((u) => u.side === 0 && u.alive && u !== me).map((u) => u.order.kind));
   for (const b of document.querySelectorAll('[data-order]')) b.setAttribute('aria-pressed', String(b.dataset.order === 'move' ? moveArmed || (kinds.size === 1 && kinds.has('move')) : kinds.size === 1 && kinds.has(b.dataset.order)));
 }
-const orderLabel = (u) => ({ escort: 'Escort', hold: 'Hold', move: 'Move' })[u.order.kind] ?? '';
+const orderLabel = (u) => ((u.order.kind === 'escort' || u.order.auto) && u.jobNow ? u.jobNow : u.order.auto ? 'On post' : ({ escort: 'Escort', hold: 'Hold', move: 'Move' })[u.order.kind] ?? '');
 
 // ======================= ROUND FLOW =======================
 function clearUnits() {
@@ -410,7 +418,7 @@ function clearUnits() {
   units = [];
 }
 function startRound(spec) {
-  clearUnits(); memory[0].clear(); memory[1].clear(); decisive = ''; pendingSwitch = null; roundT = 0;
+  clearUnits(); memory[0].clear(); memory[1].clear(); decisive = ''; roundPlays = []; $('#play') && ($('#play').hidden = true); pendingSwitch = null; roundT = 0;
   // scored runs: every roll this round comes from the event seed, so everyone faces the same Bot 1 choices
   if (contest) rand = seededRng(`${contest.seed}:${spec.n}`);
   if (spec.n === 1) resetMatchStats();
@@ -419,13 +427,15 @@ function startRound(spec) {
   for (const u of units) {
     const spots = SPAWN[u.side === round.attack ? 'attack' : 'defend']; const [x, z] = spots[u.i];
     u.pos.set(x, 0, z); u.aim.set(u.side === round.attack ? 1 : -1, 0, 0);
-    u.order = { kind: u.side === 0 ? (u.side === round.attack ? 'escort' : 'hold') : 'hold', point: u.side === 0 && u.side !== round.attack ? u.pos.clone() : null };
+    // defending, your coins start on their role posts (auto); any order you give replaces that
+    u.order = { kind: u.side === 0 ? (u.side === round.attack ? 'escort' : 'hold') : 'hold', point: u.side === 0 && u.side !== round.attack ? u.pos.clone() : null, auto: u.side === 0 && u.side !== round.attack };
   }
-  // the bag starts with the attackers' fastest coin
+  // the bag starts with the attackers' Runner when there is one (your first Runner; Bot 1's fastest coin), else your first pick
   const attackers = units.filter((u) => u.side === round.attack);
-  const carrier = round.attack === 0 ? attackers[0] : [...attackers].sort((a, b) => b.role.speed - a.role.speed)[0];
+  const carrier = round.attack === 0 ? attackers.find((u) => u.role.key === 'Runner') ?? attackers[0] : [...attackers].sort((a, b) => b.role.speed - a.role.speed)[0];
   bag = { state: 'carried', carrier, pos: carrier.pos.clone(), droppedAt: 0, handTo: null };
   bot.site = rand() < .5 ? 'A' : 'B'; bot.switched = false; bot.think = 0;
+  setViewBasis(round.attack === 0 ? 1 : -1);
   camInit = false; me = null; setControlled(units.find((u) => u.side === 0 && u.i === (round.attack === 0 ? carrier.i : 0)), false);
   buildRoster(); paintUI(); $('#feed').replaceChildren();
   if (practice) feed(`Practice · Bot 1 plays ${names.opponent}'s five. Not shared, not scored.`, 'key');
@@ -448,7 +458,7 @@ function setControlled(u, announce = true) {
     me.chevron.visible = false; me.tag.classList.remove('me');
     if (me.alive && me.side === 0) {
       const others = living(0).filter((x) => x !== me && x !== u), kinds = new Set(others.map((x) => x.order.kind)), kind = kinds.size === 1 ? [...kinds][0] : 'hold';
-      me.order = kind === 'escort' ? { kind, point: null } : kind === 'move' && others[0].order.point ? { kind, point: coverNear(slot(others[0].order.point, others.length, others.length + 1, 1.8), null) } : { kind: 'hold', point: me.pos.clone() };
+      me.order = others.length && others.every((x) => x.order.auto) ? { kind: 'hold', point: me.pos.clone(), auto: true } : kind === 'escort' ? { kind, point: null } : kind === 'move' && others[0].order.point ? { kind, point: coverNear(slot(others[0].order.point, others.length, others.length + 1, 1.8), null) } : { kind: 'hold', point: me.pos.clone() };
       me.path = []; me.goal = me.order.point ?? me.pos.clone();
     }
   }
@@ -483,7 +493,8 @@ function resetMatchStats() { mstats = new Map(); Object.assign(you, { shots: 0, 
 function addRoundStats() {
   for (const u of units) {
     const k = `${u.side}:${u.i}`;
-    const m = mstats.get(k) ?? { side: u.side, i: u.i, card: u.card, role: u.role, kills: 0, dmg: 0, plants: 0, defuses: 0, candleHits: 0, holdKills: 0, outs: 0 };
+    const m = mstats.get(k) ?? { side: u.side, i: u.i, card: u.card, role: u.role, kills: 0, dmg: 0, plants: 0, defuses: 0, candleHits: 0, holdKills: 0, outs: 0, plays: [] };
+    m.plays.push(...u.stats.plays);
     m.kills += u.stats.kills; m.dmg += u.stats.dmg; m.plants += u.stats.plants; m.defuses += u.stats.defuses; m.candleHits += u.stats.candleHits;
     if (u.side !== round.attack) m.holdKills += u.stats.kills;
     if (!u.alive) m.outs++;
@@ -496,11 +507,13 @@ function coinOfMatch() {
   const by = (t) => ours.find((m) => m.card.ticker === t);
   const lastWon = [...match.rounds].reverse().find((r) => r.winner === 0);
   if (won && lastWon) {
-    if (lastWon.attack === 0 && lastWon.planterSide === 0 && by(lastWon.planter)) { const m = by(lastWon.planter); return { m, line: `$${m.card.ticker} secured the bag`, why: `Planted at Site ${lastWon.site}${m.kills ? ` and took out ${m.kills}` : ''}.` }; }
+    if (lastWon.attack === 0 && lastWon.planterSide === 0 && by(lastWon.planter)) { const m = by(lastWon.planter); return { m, line: `$${m.card.ticker} secured the bag`, why: `Planted at Site ${lastWon.site}${m.kills ? ` and took out ${m.kills}` : ''}${m.plays.length > 1 ? ` · ${m.plays.length} plays that counted` : ''}.` }; }
     if (lastWon.attack === 1 && lastWon.defuserSide === 0 && by(lastWon.defuser)) { const m = by(lastWon.defuser); return { m, line: `$${m.card.ticker} shut the door`, why: `Defused the bag at Site ${lastWon.site}.` }; }
     if (lastWon.attack === 1) { const m = [...ours].sort((x, y) => y.holdKills - x.holdKills || y.dmg - x.dmg)[0]; if (m?.holdKills >= 2) return { m, line: `$${m.card.ticker} shut the door`, why: `${m.holdKills} takedowns holding the sites.` }; }
   }
-  const best = [...ours].sort((x, y) => y.kills - x.kills || y.dmg - x.dmg)[0];
+  const worth = (m) => m.plays.length * 1.5 + m.kills + m.dmg / 120;
+  const best = [...ours].sort((x, y) => worth(y) - worth(x))[0];
+  if (best && best.plays.length) return { m: best, line: won ? `$${best.card.ticker} made the plays` : `$${best.card.ticker} kept it close`, why: `${best.plays.length} play${best.plays.length === 1 ? '' : 's'} that counted: ${best.plays.slice(-1)[0].title.toLowerCase()}${best.kills ? `, ${best.kills} takedown${best.kills === 1 ? '' : 's'}` : ''}.` };
   if (best && (best.kills || best.dmg >= 40)) return { m: best, line: won ? `$${best.card.ticker} led the squad` : `$${best.card.ticker} kept it close`, why: `${best.kills} takedown${best.kills === 1 ? '' : 's'} and ${Math.round(best.dmg)} damage.` };
   return { m: null, line: won ? 'A squad win' : 'Bot 1 took this one', why: 'No standout this time. Run it back.' };
 }
@@ -509,7 +522,7 @@ function saveHistory(mvp) {
   let list = []; try { list = JSON.parse(localStorage.getItem('bb:history') || '[]'); } catch {}
   list = (Array.isArray(list) ? list : []).filter((x) => x?.id !== id);
   list.unshift({ id, at: Date.now(), kind: contest ? 'scored' : practice ? 'practice' : 'solo', won: match.winner === 0, score: [...match.score],
-    squad: teams[0].map((c) => ({ t: c.ticker, art: c.art || null, mint: c.live?.mint ?? null })), mvp: { t: mvp.m?.card.ticker ?? null, art: mvp.m?.card.art ?? null, line: mvp.line },
+    squad: teams[0].map((c) => ({ t: c.ticker, art: c.art || null, mint: c.live?.mint ?? null })), mvp: { t: mvp.m?.card.ticker ?? null, art: mvp.m?.card.art ?? null, line: mvp.line }, plays: match.rounds.reduce((n, r) => n + (r.plays?.length ?? 0), 0),
     rounds: match.rounds.map((r) => ({ n: r.n, a: r.attack, w: r.winner, why: r.why })), you: { ...you } });
   localStorage.setItem('bb:history', JSON.stringify(list.slice(0, 20)));
 }
@@ -530,6 +543,10 @@ function endRound() {
   $('#result-score').innerHTML = `<span>You</span> <b>${match.score[0]}</b><i>–</i><b>${match.score[1]}</b> <span>Bot 1</span>`;
   $('#result-why').textContent = round.why;
   $('#result-play').textContent = last.summary || (decisive ? `${match.over ? 'Deciding play' : 'Key play'}: ${decisive}` : '');
+  last.plays = roundPlays.slice();
+  const shown = match.over ? match.rounds.flatMap((r) => r.plays ?? []) : last.plays;
+  $('#result-plays').hidden = !shown.length;
+  $('#result-plays').innerHTML = shown.length ? `<h3>${match.over ? 'Plays that counted' : 'Plays this round'}</h3><ol>${shown.slice(-8).map((p) => `<li><b>${esc(p.title)}</b> <span>${esc(p.text)}</span>${match.over ? ` <small>R${p.n}</small>` : ''}</li>`).join('')}</ol>` : '';
   $('#result-rounds').innerHTML = match.rounds.map((r) => `<li class="${r.winner === 0 ? 'won' : 'lost'}"><b>${r.deciding ? 'Deciding round' : `Round ${r.n}`}</b> · ${r.attack === 0 ? 'you attacked' : 'you defended'} · ${r.winner === 0 ? 'won' : 'lost'} · ${esc(r.why)} <small>${r.survivors[0]} of yours and ${r.survivors[1]} of Bot 1's left standing</small></li>`).join('');
   document.querySelectorAll('#result [data-temp]').forEach((x) => x.remove());
   const mvpBox = $('#result-mvp'), table = $('#result-table');
@@ -538,9 +555,9 @@ function endRound() {
     const mvp = coinOfMatch();
     mvpBox.innerHTML = `${mvp.m ? `<button type="button" class="mvp-art" id="mvp-art" aria-label="Coin of the match: $${esc(mvp.m.card.ticker)}">${mvp.m.card.art ? `<img src="${esc(mvp.m.card.art)}" alt="">` : '<span class="art"></span>'}</button>` : ''}<div><small>Coin of the match</small><b>${esc(mvp.line)}</b><span>${esc(mvp.why)}</span></div>`;
     let taps = 0; $('#mvp-art')?.addEventListener('click', (e) => { if (++taps === 5) { e.currentTarget.classList.add('spin'); e.currentTarget.title = 'gm'; } });
-    const ours = [...mstats.values()].filter((m) => m.side === 0).sort((x, y) => y.kills - x.kills || y.dmg - x.dmg);
-    table.querySelector('tbody').innerHTML = ours.map((m) => `<tr class="${mvp.m === m ? 'mvp' : ''}"><th scope="row">${m.card.art ? `<img src="${esc(m.card.art)}" alt="">` : '<span class="art"></span>'}<span><b>$${esc(m.card.ticker)}</b><small>${esc(m.role.label)}</small></span></th><td>${m.kills}</td><td>${Math.round(m.dmg)}</td><td>${[m.plants ? `${m.plants} plant${m.plants > 1 ? 's' : ''}` : '', m.defuses ? `${m.defuses} defuse${m.defuses > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ') || '–'}</td></tr>`).join('')
-      + `<tr class="you-row"><th scope="row" colspan="4">You, in control: ${you.hits} of ${you.shots} attacks hit · ${you.kills} takedown${you.kills === 1 ? '' : 's'} · ${Math.round(you.dmg)} damage${you.plants ? ` · ${you.plants} plant${you.plants > 1 ? 's' : ''}` : ''}${you.defuses ? ` · ${you.defuses} defuse${you.defuses > 1 ? 's' : ''}` : ''}</th></tr>`;
+    const ours = [...mstats.values()].filter((m) => m.side === 0).sort((x, y) => y.plays.length - x.plays.length || y.kills - x.kills || y.dmg - x.dmg);
+    table.querySelector('tbody').innerHTML = ours.map((m) => `<tr class="${mvp.m === m ? 'mvp' : ''}"><th scope="row">${m.card.art ? `<img src="${esc(m.card.art)}" alt="">` : '<span class="art"></span>'}<span><b>$${esc(m.card.ticker)}</b><small>${esc(m.role.label)}</small></span></th><td>${m.kills}</td><td>${Math.round(m.dmg)}</td><td>${[m.plants ? `${m.plants} plant${m.plants > 1 ? 's' : ''}` : '', m.defuses ? `${m.defuses} defuse${m.defuses > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ') || '–'}</td><td>${m.plays.length || '–'}</td></tr>`).join('')
+      + `<tr class="you-row"><th scope="row" colspan="5">You, in control: ${you.hits} of ${you.shots} attacks hit · ${you.kills} takedown${you.kills === 1 ? '' : 's'} · ${Math.round(you.dmg)} damage${you.plants ? ` · ${you.plants} plant${you.plants > 1 ? 's' : ''}` : ''}${you.defuses ? ` · ${you.defuses} defuse${you.defuses > 1 ? 's' : ''}` : ''}</th></tr>`;
     saveHistory(mvp);
   }
   const actions = $('#result-actions'); actions.replaceChildren();
@@ -574,7 +591,7 @@ async function submitRun() {
     const sc = j.run.score, me = j.view.me;
     box.innerHTML = `<p><b>Scored run ${contest.n} of ${contest.of}: ${sc.win ? 'win' : 'loss'}, ${sc.points} points</b>${j.run.state === 'flagged' ? ' · flagged for organizer review' : j.run.state === 'void' ? ' · not accepted (scored as a loss)' : ''}</p>
       <p class="rank">Provisional rank <b>#${me.rank ?? '–'}</b> of ${j.view.entrants} · ${me.wins} win${me.wins === 1 ? '' : 's'} · ${me.points} points · ${me.left} scored run${me.left === 1 ? '' : 's'} left</p>
-      ${j.view.verification === 'simulated' ? '<p class="sim">Simulated standings: results come from this browser and are not verified on the server yet. Prizes are mock values.</p>' : ''}`;
+      ${j.view.verification === 'simulated' ? '<p class="sim">Practice event · no live prizes. Results come from this browser and are not verified on the server yet.</p>' : ''}`;
     contest.left = me.left;
     btn('Leaderboard', '', () => { location.href = '/leaderboard.html'; });
     if (me.left > 0 && j.view.status === 'live') btn(`Next scored run · ${me.left} left`, 'primary', () => nextScoredRun()).focus();
@@ -627,8 +644,15 @@ function dropBag(by, why) {
   paintHud();
 }
 function pickBag(u) {
+  const lost = bag.state === 'dropped' ? now - bag.droppedAt : null;
   bag.state = 'carried'; bag.carrier = u; u.bag.visible = true;
   feed(`${T(u)} picked up the bag`, u.side === 0 ? 'mine key' : 'theirs key'); sfx('bag');
+  // a recovery counts as a play when it was contested (a defender in sight of the bag) or the Runner went and got it,
+  // not when the bag simply fell at a teammate's feet
+  if (u.side === 0 && lost !== null && bag.dropper?.side === 0 && round.attack === 0) {
+    const contested = enemiesOf(u).some((e) => e.pos.distanceTo(u.pos) < 12 && sees(e.pos, u.pos)), ran = u.job === 'runner' && (bag.dropper.pos.distanceTo(u.pos) < 12) && lost > .6;
+    if ((contested || ran) && !u.stats.plays.some((p) => p.title === 'Recovered the bag')) credit(u, 'Recovered the bag', `${T(u)} got the bag back ${lost.toFixed(1)} s after it dropped${contested ? ' with Bot 1 in sight' : ''}`);
+  }
   paintHud();
 }
 
@@ -735,16 +759,18 @@ function damage(t, dmg, by) {
   if (t.hp <= 0) eliminate(t, by);
 }
 function eliminate(t, by) {
+  const carried = bag.carrier;
   t.alive = false; t.hp = 0; t.path = []; t.acting = null; by.stats.kills++;
   cancelCandle(t.candle, t.loadout); clearTelegraph(t);
   t.bodyMat.color.setHex(COL.out); t.coinGroup.position.y = .12; t.coinGroup.rotation.set(-Math.PI / 2, 0, 0); t.body.visible = false; t.facing.visible = false; t.base.material.opacity = .25; t.chevron.visible = false;
   t.tag.classList.add('out');
   sfx('out'); if (!reduced) ping(t.pos, t.side === 0 ? COL.sand : 0xff3b4d);
-  if (by === me) { you.kills++; knockout('Takedown', `${T(t)} is out`); sfx('ko'); }
+  if (by === me) { you.kills++; knockout('Takedown', `${T(t)} is out`); sfx('ko'); } // a play read below replaces this callout
   else if (t === me) knockout('You were taken out', `${T(by)} got ${T(t)}`, 'down');
   const lastOne = living(t.side).length === 0;
   decisive = `${T(by)} took out ${T(t)}${lastOne ? `, the last ${t.side === round.attack ? 'attacker' : 'defender'}` : ''}.`;
   feed(by === me ? `You took out ${T(t)} with ${T(by)}` : `${T(by)} took out ${T(t)}`, by === me ? 'mine key' : by.side === 0 ? 'mine' : 'theirs');
+  readTakedown(t, by, carried);
   if (bag.carrier === t) dropBag(t, `${T(t)} went down`);
   if (t === me) {
     const next = living(0).sort((a, b) => a.pos.distanceTo(t.pos) - b.pos.distanceTo(t.pos))[0];
@@ -982,29 +1008,164 @@ function botBrain() {
     u.goal = coverNear(goal, threat?.pos ?? new THREE.Vector3(0, 0, 0));
   });
 }
-/** The player's four other coins follow their last order and react to the bag. */
+// ======================= ROLE JOBS =======================
+// What a drafted role does on its own while its coin is on Escort (attack) or on its post (defence). The first coin of
+// each role takes the job; a second coin of the same role escorts like any other. Move and Hold orders always win.
+//   Runner: recovers a dropped bag and runs the bag to the site.   Anchor: holds the site entrance once the bag is there.
+//   Entry / Brawler: walks point and takes the close fight.        Marksman: hangs back and covers the long lane.
+const JOB_OF = { Runner: 'runner', Entry: 'point', Brawler: 'point', Anchor: 'anchor', Marksman: 'marksman' };
+function assignJobs() {
+  const taken = new Set();
+  for (const u of units) if (u.side === 0) u.job = null;
+  for (const u of living(0).sort((a, b) => a.i - b.i)) {
+    const j = JOB_OF[u.role.key];
+    if (u === me || !j || taken.has(j)) continue;
+    taken.add(j); u.job = j;
+  }
+}
+const v3 = (x, z) => new THREE.Vector3(x, 0, z);
+// each site's two ways in (the long-lane door and the mid door), where an Anchor stands to hold each one, and the
+// Marksman's long post that covers the other
+const DOORS = { A: { lane: v3(10.5, -15.6), mid: v3(12.6, -5) }, B: { lane: v3(10.5, 15.6), mid: v3(12.6, 5) } };
+const HOLDS = { A: { lane: v3(13.6, -15.4), mid: v3(14.6, -8.6) }, B: { lane: v3(13.6, 15.4), mid: v3(14.6, 8.6) } };
+const LONG_POST = { A: { lane: v3(19.2, -15.6), mid: v3(20.6, -6.8) }, B: { lane: v3(19.2, 15.6), mid: v3(20.6, 6.8) } };
+const DOOR_WORD = { lane: 'long', mid: 'mid' };
+const otherDoor = (d) => (d === 'lane' ? 'mid' : 'lane');
+/** The door a threat would come through: nearest the closest enemy seen lately, else the mid door. Sticks for 4 s. */
+function holdDoor(u, site) {
+  if (u.door && u.doorSite === site && now - u.doorAt < 4) return u.door;
+  const foes = known(0, 5).sort((a, b) => a.pos.distanceTo(SITES[site]) - b.pos.distanceTo(SITES[site]));
+  const f = foes[0]?.pos, door = !f ? 'mid' : f.distanceTo(DOORS[site].lane) < f.distanceTo(DOORS[site].mid) ? 'lane' : 'mid';
+  if (door !== u.door || site !== u.doorSite) { u.door = door; u.doorSite = site; u.doorAt = now; }
+  return door;
+}
+/** Where the push is going: the planted or occupied site, else the site the anchor is heading toward. */
+function pushSite(anchor) {
+  if (bag.state === 'planted' && round.site) return round.site;
+  const s = inSite(anchor.pos); if (s) return s;
+  const fwd = (anchor.vel.lengthSq() > .25 ? anchor.vel : anchor.aim).clone().setY(0);
+  if (fwd.lengthSq() < .01) fwd.set(1, 0, 0);
+  return nearestSite(anchor.pos.clone().addScaledVector(fwd.normalize(), 8));
+}
+const headingOf = (a) => { const f = (a.vel.lengthSq() > .25 ? a.vel : a.aim).clone().setY(0); return f.lengthSq() < .01 ? v3(1, 0) : f.normalize(); };
+/** A spot near `ideal` that is open and reachable in a straight line from `from`, or null. */
+function openNear(ideal, from, used = []) {
+  const ok = (p) => open(...toCell(p.x, p.z)) && walkable(from, p) && used.every((g) => !g || g.distanceTo(p) > 1.1);
+  if (ok(ideal)) return ideal;
+  for (const r of [.6, 1.2, 1.8, 2.6]) for (let a = 0; a < 8; a++) { const p = ideal.clone().add(v3(Math.cos(a * Math.PI / 4) * r, Math.sin(a * Math.PI / 4) * r)); if (ok(p)) return p; }
+  return null;
+}
+const nearFoe = (p, r) => known(0, 2).filter(({ e }) => e.alive && e.pos.distanceTo(p) < r).sort((a, b) => a.pos.distanceTo(p) - b.pos.distanceTo(p))[0];
+/** Attack: the role's job around the escort anchor. Returns true when it set a goal. */
+function attackJob(u, anchor) {
+  u.holding = false; u.jobLag = 0;
+  const site = pushSite(anchor), onSite = bag.state === 'planted' || (bag.carrier?.side === 0 && !!inSite(bag.carrier.pos));
+  const others = living(0).filter((x) => x !== u && x !== me).map((x) => x.goal);
+  if (u.job === 'anchor' && onSite) {
+    const door = holdDoor(u, site); u.goal = coverNear(HOLDS[site][door], DOORS[site][door], others);
+    u.holding = u.pos.distanceTo(u.goal) < 1.2; u.jobNow = `Holding ${DOOR_WORD[door]} door`; u.jobLag = 99; return true;
+  }
+  if (u.job === 'marksman' && onSite) {
+    const anchorCoin = living(0).find((x) => x.job === 'anchor'), door = anchorCoin?.door && anchorCoin.doorSite === site ? otherDoor(anchorCoin.door) : 'lane';
+    u.goal = LONG_POST[site][door].clone(); u.holding = u.pos.distanceTo(u.goal) < 1.2; u.jobNow = `Covering ${DOOR_WORD[door]} angle`; u.jobLag = 99; return true;
+  }
+  if (onSite) return false; // point and Runner screen the planter with the escort shape
+  const fwd = headingOf(anchor);
+  if (u.job === 'point') {
+    const foe = nearFoe(anchor.pos, 9);
+    if (foe) { const to = foe.pos.clone().sub(u.pos).setY(0); u.goal = foe.pos.clone().addScaledVector(to.normalize(), -2.2); u.jobNow = `Taking the fight`; u.jobLag = 99; return true; }
+    // ahead of the anchor; in a tight lane any open spot ahead will do (the path finder walks it there)
+    let p = openNear(anchor.pos.clone().addScaledVector(fwd, 3.8), anchor.pos, others);
+    for (const ahead of [3, 2.2]) if (!p) { const q = anchor.pos.clone().addScaledVector(fwd, ahead); if (open(...toCell(q.x, q.z))) p = q; }
+    if (p) { u.goal = p; u.jobNow = 'On point'; u.jobLag = 2.5; return true; }
+  }
+  if (u.job === 'marksman') {
+    const watch = anchor.pos.clone().addScaledVector(fwd, 7);
+    for (const back of [5.5, 4.5, 3.5]) {
+      const p = openNear(anchor.pos.clone().addScaledVector(fwd, -back), anchor.pos, others);
+      if (p && sees(p, watch)) { u.goal = p; u.jobNow = 'Covering the lane'; u.jobLag = back; return true; }
+    }
+  }
+  if (u.job === 'anchor') {
+    const p = openNear(anchor.pos.clone().addScaledVector(fwd, -2.6), anchor.pos, others);
+    if (p) { u.goal = p; u.jobNow = 'Rear guard'; u.jobLag = 1.5; return true; }
+  }
+  if (u.job === 'runner' && bag.carrier === me) {
+    // beside the carrier, ready to take a pass or pick the bag up if you go down
+    const right = v3(-fwd.z, fwd.x), side = right.clone().multiplyScalar(u.i % 2 ? 1.5 : -1.5);
+    const p = openNear(anchor.pos.clone().add(side).addScaledVector(fwd, .6), anchor.pos, others);
+    if (p) { u.goal = p; u.jobNow = 'Covering the bag'; u.jobLag = 0; return true; }
+  }
+  return false;
+}
+/** Defence posts. Anchor holds the threatened site's door, Marksman covers the other site's long lane, Runner rotates. */
+function defendJob(u) {
+  u.holding = false; u.jobLag = 99;
+  const seen = known(0, 4), carrier = bag.state === 'carried' ? seen.find(({ e }) => e === bag.carrier) : null;
+  const threat = carrier ?? (bag.state === 'dropped' ? { pos: bag.pos } : null);
+  const hot = threat && threat.pos.x > -4 ? nearestSite(threat.pos) : null;
+  const homeSite = SPAWN.defend[u.i][1] < 0 ? 'A' : 'B';
+  if (u.job === 'anchor') {
+    const site = hot ?? u.doorSite ?? homeSite, door = holdDoor(u, site);
+    u.goal = coverNear(HOLDS[site][door], DOORS[site][door]); u.holding = u.pos.distanceTo(u.goal) < 1.2; u.jobNow = `Holding ${site} ${DOOR_WORD[door]} door`; return true;
+  }
+  if (u.job === 'marksman') {
+    const a = living(0).find((x) => x.job === 'anchor'), site = a?.doorSite ? (a.doorSite === 'A' ? 'B' : 'A') : hot ?? homeSite;
+    u.goal = LONG_POST[site].lane.clone(); u.holding = u.pos.distanceTo(u.goal) < 1.2; u.jobNow = `Covering ${site} long`; return true;
+  }
+  if (u.job === 'runner' && hot) { u.goal = coverNear(slot(SITES[hot], u.i, 5, 2.2), threat.pos); u.jobNow = `Rotating to ${hot}`; return true; }
+  if (u.job === 'point') {
+    if (carrier && carrier.pos.distanceTo(u.pos) < 10) { u.goal = carrier.pos.clone(); u.jobNow = 'Pushing the bag'; return true; }
+    u.goal = coverNear(v3(12.8, hot === 'A' ? -1.5 : hot === 'B' ? 1.5 : 0), threat?.pos ?? v3(0, 0)); u.jobNow = 'Holding mid'; return true;
+  }
+  return false;
+}
+/** The player's four other coins follow their last order, react to the bag, and do their role's job. */
 function allyThink(u) {
   const squadAttacks = round.attack === 0;
   u.acting = u.acting === 'plant' || u.acting === 'defuse' ? u.acting : null;
-  // react to the objective first
+  u.jobNow = null; u.holding = false; u.jobLag = 0;
+  const free = u.order.kind === 'escort' || u.order.auto;
+  // react to the objective first: the Runner goes for a dropped bag first, else the nearest coin does
   if (squadAttacks && bag.state === 'dropped' && u.order.kind !== 'hold') {
+    const runner = living(0).find((x) => x.job === 'runner' && x.order.kind === 'escort');
     const nearest = living(0).filter((x) => x !== me).sort((a, b) => a.pos.distanceTo(bag.pos) - b.pos.distanceTo(bag.pos))[0];
-    if (nearest === u && (!me || me.pos.distanceTo(bag.pos) > 6)) { u.goal = bag.pos.clone(); return; }
+    const meClose = me && me.alive && me.pos.distanceTo(bag.pos) < 3;
+    if (u === runner && !meClose) { u.goal = bag.pos.clone(); u.jobNow = 'Getting the bag'; return; }
+    if (!runner && nearest === u && (!me || me.pos.distanceTo(bag.pos) > 6)) { u.goal = bag.pos.clone(); return; }
   }
-  if (squadAttacks && bag.carrier === u && inSite(u.pos)) { u.goal = u.pos.clone(); if (u.actBlock <= 0 && !enemiesOf(u).some((e) => e.pos.distanceTo(u.pos) < 6 && sees(u.pos, e.pos))) u.acting = 'plant'; return; }
+  if (squadAttacks && bag.carrier === u && inSite(u.pos)) { u.goal = u.pos.clone(); u.jobNow = 'Planting'; if (u.actBlock <= 0 && !enemiesOf(u).some((e) => e.pos.distanceTo(u.pos) < 6 && sees(u.pos, e.pos))) u.acting = 'plant'; return; }
   if (!squadAttacks && bag.state === 'planted') {
     const near = known(0, 2).filter(({ pos }) => pos.distanceTo(bag.pos) < 8).length;
-    const defuser = living(0).filter((x) => x !== me).sort((a, b) => a.pos.distanceTo(bag.pos) - b.pos.distanceTo(bag.pos))[0];
-    if (u === defuser && (near === 0 || !living(1).length) && !(me && me.acting === 'defuse')) { u.goal = bag.pos.clone(); if (u.pos.distanceTo(bag.pos) < 1.4 && u.actBlock <= 0) u.acting = 'defuse'; return; }
-    if (u.order.kind !== 'hold') { u.goal = coverNear(slot(bag.pos, u.i, 5, 4), null); return; }
+    const byDist = living(0).filter((x) => x !== me).sort((a, b) => a.pos.distanceTo(bag.pos) - b.pos.distanceTo(bag.pos));
+    // an Anchor defuses 30% faster, so it takes the defuse unless someone else is much closer
+    const anchorCoin = byDist.find((x) => x.job === 'anchor'), defuser = anchorCoin && anchorCoin.pos.distanceTo(bag.pos) < byDist[0].pos.distanceTo(bag.pos) + 6 ? anchorCoin : byDist[0];
+    if (u === defuser && (near === 0 || !living(1).length) && !(me && me.acting === 'defuse')) { u.goal = bag.pos.clone(); u.jobNow = 'Defusing'; if (u.pos.distanceTo(bag.pos) < 1.4 && u.actBlock <= 0) u.acting = 'defuse'; return; }
+    if (u.order.kind !== 'hold' || u.order.auto) { u.goal = coverNear(slot(bag.pos, u.i, 5, 4), null); u.jobNow = 'Retaking'; return; }
   }
   if (squadAttacks && bag.carrier === u && bag.handTo === me && me?.alive) { u.goal = me.pos.clone(); return; }
-  if (u.order.kind === 'hold') { u.goal = u.order.point ?? u.pos.clone(); return; }
+  // an AI coin carrying the bag: the Runner runs it to a site with the squad; anyone else hands it to the Runner
+  if (squadAttacks && bag.carrier === u && free) {
+    const runner = living(0).find((x) => x.job === 'runner' && x !== u && x.order.kind === 'escort');
+    if (u.job === 'runner') {
+      const crew = living(0).filter((x) => x !== u && x.pos.distanceTo(u.pos) < 7).length;
+      const site = pushSite(me?.alive ? me : u);
+      if (crew >= 1 || !living(1).length) { u.goal = SITES[site].clone(); u.jobNow = `Running the bag to ${site}`; return; }
+      u.goal = (me?.alive ? me.pos : u.pos).clone(); u.jobNow = 'Waiting for cover'; return;
+    }
+    // a bag you passed on purpose stays where you put it for a while
+    if (runner && now - (bag.passedAt ?? -99) > 10 && runner.pos.distanceTo(u.pos) < PASS_R && sees(runner.pos, u.pos) && !enemiesOf(u).some((e) => e.pos.distanceTo(u.pos) < 8 && sees(u.pos, e.pos))) { giveBag(u, runner, 'handed the bag to the Runner,'); return; }
+  }
+  if (u.order.kind === 'hold' && !u.order.auto) { u.goal = u.order.point ?? u.pos.clone(); return; }
   if (u.order.kind === 'move') { u.goal = u.order.point; return; }
+  if (u.order.auto) { if (!defendJob(u)) u.goal = u.order.point ?? u.pos.clone(); return; }
   // escort: the bag carrier on our side, else the coin you control
   const anchor = escortAnchor(u);
   if (!anchor || anchor === u) { u.goal = u.pos.clone(); return; }
   if (qaOldEscort) { const k = living(0).filter((x) => x !== anchor).indexOf(u), s = slot(anchor.pos, k, 4, 2.3); if (!u.goal || u.goal.distanceTo(s) > 1.3) u.goal = open(...toCell(s.x, s.z)) ? s : anchor.pos.clone(); return; }
+  if (squadAttacks && !qaNoRoles && u.job) {
+    const prev = u.goal; if (attackJob(u, anchor)) { if (prev && prev.distanceTo(u.goal) < .8) u.goal = prev; return; }
+  }
   const s = escortSlot(u, anchor);
   if (!u.goal || u.goal.distanceTo(s) > .8) u.goal = s;
 }
@@ -1038,11 +1199,12 @@ function escortSlot(u, anchor) {
   return anchor.pos.clone().addScaledVector(fwd, -1.2 - k * .9);
 }
 /** Escorts that fall behind sprint to catch up and stop pausing to trade shots; returns the pace multiplier. */
-let qaOldEscort = false, qaNoScreen = false; // QA only: the PR #9 escort (ring around the anchor, no catch-up), for side-by-side runs
+let qaOldEscort = false, qaNoScreen = false, qaNoRoles = false; // QA only: the PR #9 escort (ring around the anchor, no catch-up), for side-by-side runs
 function catchUp(u, pace) {
   if (qaOldEscort || u.side !== 0 || round.attack !== 0 || u.order.kind !== 'escort') return pace;
+  if (u.holding || (u.jobLag ?? 0) >= 99) return pace;
   const anchor = escortAnchor(u); if (!anchor || anchor === u || !anchor.alive) return pace;
-  const d = u.pos.distanceTo(anchor.pos); if (d < 3.5) return pace;
+  const d = u.pos.distanceTo(anchor.pos) - (u.jobLag ?? 0); if (d < 3.5) return pace;
   return Math.max(pace, d > 6 ? .9 : .6) * (1 + Math.min(.4, (d - 3.5) * .12));
 }
 /** Escorts within 6 m of the bag carrier you control, out of those escorting. */
@@ -1063,6 +1225,8 @@ function aiCombat(u, dt) {
   // slow to fire instead of shooting at a run; Marksmen plant their feet; a Move order keeps them moving
   if (u.acting || u.order.kind === 'move') return 1;
   if (u === bag.carrier) return .75;
+  if (u.holding) return 0; // an Anchor or Marksman on its post plants its feet
+  if (u.side === 0 && u.job === 'point') return .7; // point keeps pressing the fight
   return u.role.key === 'Marksman' ? 0 : .3;
 }
 
@@ -1100,7 +1264,7 @@ function passAction() {
   if (!me?.alive || !round || round.attack !== 0 || round.phase !== 'live') return;
   if (bag.carrier === me) {
     const t = passTarget();
-    if (t) giveBag(me, t, 'passed the bag to'); else feed(`No teammate within ${PASS_R} m to pass to`, 'mine');
+    if (t) { giveBag(me, t, 'passed the bag to'); bag.passedAt = now; } else feed(`No teammate within ${PASS_R} m to pass to`, 'mine');
     return;
   }
   const c = bag.carrier;
@@ -1194,6 +1358,42 @@ function paintAttack() {
   if (whyUntil && performance.now() > whyUntil) attackWhy('');
   paintLearn();
 }
+// ======================= PLAYS =======================
+// A play is a moment a coin of yours actually helped, read from what just happened (never from a guess about a route):
+// it shows as a short callout, goes in the feed, and is credited to the coin for the recap and the coin of the match.
+let roundPlays = [];
+let playT = 0;
+function credit(u, title, text) {
+  if (!u || u.side !== 0 || !round) return;
+  const p = { t: u.card.ticker, role: u.role.label, title, text, n: round.n };
+  roundPlays.push(p); u.stats.plays.push(p);
+  feed(`${title} · ${text}`, 'mine key play');
+  if (u === me) { knockout(title, text, 'play'); return; }
+  const el = $('#play'); if (!el) return;
+  el.innerHTML = `${u.card.art ? `<img src="${esc(u.card.art)}" alt="">` : '<span class="art"></span>'}<span><small>${esc(title)} · ${esc(u.role.label)}</small><b>${esc(text)}</b></span>`;
+  el.hidden = false; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
+  clearTimeout(playT); playT = setTimeout(() => { el.hidden = true; }, reduced ? 1600 : 2600);
+  if (!reduced) ping(u.pos, COL.mint);
+}
+/** Read a takedown by your side for a play: who it protected or what it held. One play per takedown at most. */
+function readTakedown(t, by, carrier) {
+  if (by.side !== 0) return;
+  const dist = by.pos.distanceTo(t.pos), firstBlood = !units.some((x) => x.side === 0 && x !== by && x.stats.kills > 0) && by.stats.kills === 1;
+  if (round.attack === 1 && carrier === t) return credit(by, 'Stopped the bag', `${T(by)} took out ${T(t)} while it carried the bag`);
+  const c = bag.carrier;
+  if (round.attack === 0 && c?.side === 0 && c !== by && c.alive && t.pos.distanceTo(c.pos) < 10 && sees(t.pos, c.pos))
+    return credit(by, 'Saved the carrier', `${T(by)} took out ${T(t)} · it had a shot at ${T(c)} with the bag`);
+  if (bag.state === 'planted' && round.attack === 0 && t.pos.distanceTo(bag.pos) < 10)
+    return credit(by, 'Covered the plant', `${T(by)} took out ${T(t)} ${Math.round(t.pos.distanceTo(bag.pos))} m from the bag`);
+  if (bag.state === 'planted' && round.attack === 1 && t.pos.distanceTo(bag.pos) < 9)
+    return credit(by, 'Cleared the bag', `${T(by)} took out ${T(t)} guarding the bag`);
+  if (by.job === 'anchor' && by.holding && by.doorSite)
+    return credit(by, 'Held the door', `${T(by)} held the ${by.doorSite} ${DOOR_WORD[by.door]} door · took out ${T(t)}`);
+  if (by.role.key === 'Marksman' && dist >= 10)
+    return credit(by, 'Long-lane pick', `${T(by)} picked ${T(t)} from ${Math.round(dist)} m`);
+  if ((by.job === 'point' || by.role.key === 'Entry' || by.role.key === 'Brawler') && firstBlood)
+    return credit(by, 'Won the first fight', `${T(by)} took out ${T(t)} first`);
+}
 let koT = 0;
 function knockout(kicker, text, kind = '') {
   const el = $('#ko'); $('#ko-kicker').textContent = kicker; $('#ko-text').textContent = text; el.className = `bb-ko ${kind}`; el.hidden = false;
@@ -1284,17 +1484,20 @@ function step(dt) {
   stepCandles(dt);
   if ((sightAt -= dt) <= 0) { updateSight(); sightAt = .12; }
   if ((botAt -= dt) <= 0) { botBrain(); botAt = .35; }
-  if ((allyAt -= dt) <= 0) { for (const u of living(0)) if (u !== me) allyThink(u); allyAt = .3; }
+  if ((allyAt -= dt) <= 0) { assignJobs(); for (const u of living(0)) if (u !== me) allyThink(u); allyAt = .3; }
 
   // the coin you control
   if (me?.alive) {
-    const dir = new THREE.Vector3();
-    if (input.keys.has('w') || input.keys.has('arrowup')) dir.z -= 1;
-    if (input.keys.has('s') || input.keys.has('arrowdown')) dir.z += 1;
-    if (input.keys.has('a') || input.keys.has('arrowleft')) dir.x -= 1;
-    if (input.keys.has('d') || input.keys.has('arrowright')) dir.x += 1;
-    if (camMode === 'first' && mode === 'follow' && dir.lengthSq()) { const f = fpForward(), r = new THREE.Vector3(-f.z, 0, f.x); dir.copy(f.multiplyScalar(-dir.z).add(r.multiplyScalar(dir.x))); }
-    if (dir.lengthSq()) dir.normalize(); dir.x += input.stick.x; dir.z += input.stick.y; if (dir.length() > 1) dir.normalize();
+    // keys in screen terms (kf up, kr right), turned into the ground through the view basis
+    let kf = 0, kr = 0;
+    if (input.keys.has('w') || input.keys.has('arrowup')) kf += 1;
+    if (input.keys.has('s') || input.keys.has('arrowdown')) kf -= 1;
+    if (input.keys.has('a') || input.keys.has('arrowleft')) kr -= 1;
+    if (input.keys.has('d') || input.keys.has('arrowright')) kr += 1;
+    const fpOn = camMode === 'first' && mode === 'follow', F = fpOn ? fpForward() : camF.clone(), Rt = new THREE.Vector3(-F.z, 0, F.x);
+    const dir = F.clone().multiplyScalar(kf).addScaledVector(Rt, kr);
+    // the stick is screen-space too: x to the right, y down
+    if (dir.lengthSq()) dir.normalize(); dir.addScaledVector(camR, input.stick.x).addScaledVector(camF, -input.stick.y); if (dir.length() > 1) dir.normalize();
     const ia = interactState(me);
     if (input.act && ia.can && ia.kind === 'pickup') { pickBag(me); input.act = false; }
     const holding = input.act && ia.can && (ia.kind === 'plant' || ia.kind === 'defuse') && me.actBlock <= 0;
@@ -1357,9 +1560,10 @@ function step(dt) {
   if (ev.includes('planted')) {
     bag.state = 'planted'; bag.pos.copy(planter.pos).setY(0); planter.bag.visible = false; bag.carrier = null; planter.acting = null;
     decisive = plantLine = `${T(planter)} planted the bag at Site ${round.site}.`; planter.stats.plants++; round.planter = planter.card.ticker; round.planterSide = planter.side; if (planter === me) you.plants++;
-    feed(`${T(planter)} planted the bag at Site ${round.site}`, `${planter.side === 0 ? 'mine' : 'theirs'} key`); sfx('bag'); ping(bag.pos, COL.bad);
+    feed(`${T(planter)} planted the bag at Site ${round.site}`, `${planter.side === 0 ? 'mine' : 'theirs'} key`);
+    if (planter.side === 0) credit(planter, planter.role.key === 'Runner' ? 'Delivered the bag' : 'Planted', `${T(planter)} planted at Site ${round.site}${planter.role.key === 'Runner' ? ' · Runners plant 35% faster' : ''}`); sfx('bag'); ping(bag.pos, COL.bad);
   }
-  if (ev.includes('defused')) { decisive = `${T(defuser)} defused the bag at Site ${round.site} with ${round.clock.toFixed(1)} s left.`; defuser.stats.defuses++; round.defuser = defuser.card.ticker; round.defuserSide = defuser.side; if (defuser === me) you.defuses++; }
+  if (ev.includes('defused')) { decisive = `${T(defuser)} defused the bag at Site ${round.site} with ${round.clock.toFixed(1)} s left.`; if (defuser.side === 0) credit(defuser, 'Defused', `${T(defuser)} defused with ${round.clock.toFixed(1)} s left${defuser.role.key === 'Anchor' ? ' · Anchors defuse 30% faster' : ''}`); defuser.stats.defuses++; round.defuser = defuser.card.ticker; round.defuserSide = defuser.side; if (defuser === me) you.defuses++; }
   if (ev.includes('over')) {
     if (/breached/.test(round.why)) decisive = `${plantLine} The bag held for the full ${TIMING.postplant} seconds.`;
     if (/Time ran out/.test(round.why)) decisive = round.attack === 0 ? 'Bot 1 kept you off both sites until time ran out.' : 'Your squad kept Bot 1 off both sites until time ran out.';
@@ -1371,6 +1575,17 @@ function step(dt) {
 }
 
 // ======================= RENDER =======================
+// The view basis. Up the screen (camF) points from your spawn toward the other side: +x when you attack, -x when you
+// defend. It is set once at round start and held through switches, so the picture never flips mid-round. Movement keys,
+// the touch stick, the follow and overhead cameras, the minimap and the painted ground text all read it.
+const camF = new THREE.Vector3(1, 0, 0), camR = new THREE.Vector3(0, 0, 1);
+function setViewBasis(fx) { camF.set(fx, 0, 0); camR.set(-camF.z, 0, camF.x); ground.material.map = groundTexture(fx); ground.material.needsUpdate = true; fpYaw = Math.atan2(camF.x, -camF.z); }
+const toLocal = (p) => ({ r: p.x * camR.x + p.z * camR.z, f: p.x * camF.x + p.z * camF.z });
+const fromLocal = (r, f) => new THREE.Vector3(camR.x * r + camF.x * f, 0, camR.z * r + camF.z * f);
+function mapLocal() {
+  const c = [[MAP.minX, MAP.minZ], [MAP.maxX, MAP.minZ], [MAP.minX, MAP.maxZ], [MAP.maxX, MAP.maxZ]].map(([x, z]) => toLocal({ x, z }));
+  return { rMin: Math.min(...c.map((q) => q.r)), rMax: Math.max(...c.map((q) => q.r)), fMin: Math.min(...c.map((q) => q.f)), fMax: Math.max(...c.map((q) => q.f)) };
+}
 const camTarget = new THREE.Vector3(), camPos = new THREE.Vector3(-10, 20, 20);
 let camInit = false;
 // Where the screen's edges land on the ground, relative to the look target, for a camera offset. Cached per aspect.
@@ -1387,24 +1602,32 @@ function footprint(offset, aspect, nx, ny) {
 /** Follow camera. Near a map edge (both spawns) the look point slides inward so the frame shows the map and the routes, not the void; it eases back to the usual view toward mid. */
 function followView(focus, aim, aspect) {
   const portrait = aspect < .9, k = portrait ? 1.55 : aspect < 1.3 ? 1.2 : 1;
-  // phones in portrait look more steeply down: the long axis of the screen then covers the map instead of the sky past the rim
+  // pulled back to show your coin, the squad around it and the next junction; phones in portrait look more steeply down
+  // so the long axis of the screen covers the map ahead instead of sky past the rim
   const close = camMode === 'close';
-  const offset = portrait ? (close ? new THREE.Vector3(0, 19, 11.5) : new THREE.Vector3(0, 25, 12)) : close ? new THREE.Vector3(0, 9.2 * k, 9.6 * k) : new THREE.Vector3(0, 15 * k, 12.5 * k);
-  const tgt = focus.clone().addScaledVector(aim, portrait ? 1.2 : close ? 3 : 2.2).add(new THREE.Vector3(0, 0, portrait ? -1.2 : -.6));
-  const edge = footprint(offset, aspect, 1, 1), safe = footprint(offset, aspect, .55, .36);
+  const offset = portrait ? (close ? new THREE.Vector3(0, 22, 12.5) : new THREE.Vector3(0, 27, 12.5)) : close ? new THREE.Vector3(0, 13.2 * k, 11.4 * k) : new THREE.Vector3(0, 17 * k, 13.5 * k);
+  // the look point sits ahead of your coin (up the screen) so more of the route ahead is in view than behind
+  const lead = portrait ? 3.2 : close ? 2.8 : 2.6;
+  const t0 = focus.clone().addScaledVector(aim, portrait ? .8 : 1.4).addScaledVector(camF, lead);
+  // footprints are measured with the camera looking toward -z: x offsets run along camR, -z offsets along camF
+  const edge = footprint(offset, aspect, 1, 1), safe = footprint(offset, aspect, .55, .36), m = mapLocal();
   const fit = (v, lo, hi) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
+  let { r: tr, f: tf } = toLocal(t0); const fl = toLocal(focus);
   // keep the frame on the map (a little margin past the rim is fine), then keep the controlled coin well inside the frame
-  tgt.x = fit(tgt.x, MAP.minX - 1.5 - edge.L, MAP.maxX + 1.5 - edge.R);
-  tgt.z = fit(tgt.z, MAP.minZ - 4 - edge.T, MAP.maxZ + 1 - edge.B);
-  tgt.x = Math.max(focus.x - safe.R, Math.min(focus.x - safe.L, tgt.x));
-  tgt.z = Math.max(focus.z - safe.B, Math.min(focus.z - safe.T, tgt.z));
-  return { pos: tgt.clone().add(offset), tgt };
+  tr = fit(tr, m.rMin - 1.5 - edge.L, m.rMax + 1.5 - edge.R);
+  tf = fit(tf, m.fMin - 1 + edge.B, m.fMax + 4 + edge.T);
+  tr = Math.max(fl.r - safe.R, Math.min(fl.r - safe.L, tr));
+  // on phones the sticks and roster cover the lower third, so your coin stays at or above the middle of the screen
+  const low = portrait ? footprint(offset, aspect, .55, .02).B : safe.B;
+  tf = Math.max(fl.f + safe.T, Math.min(fl.f + low, tf));
+  const tgt = fromLocal(tr, tf);
+  return { pos: tgt.clone().add(new THREE.Vector3(0, offset.y, 0)).addScaledVector(camF, -offset.z), tgt };
 }
 /** Camera styles. close: lower and nearer third person (default). high: the PR #10 follow view. first: desktop-only first-person preview. */
 const CAMS = touchUI ? ['close', 'high'] : ['close', 'high', 'first'];
 const CAM_LABEL = { close: 'Close', high: 'High', first: '1st person' };
 let camMode = CAMS.includes(new URLSearchParams(location.search).get('cam')) ? new URLSearchParams(location.search).get('cam') : CAMS.includes(localStorage.getItem('bb:cam')) ? localStorage.getItem('bb:cam') : 'close';
-let fpYaw = Math.PI / 2;
+var fpYaw = Math.PI / 2;
 const fpForward = () => new THREE.Vector3(Math.sin(fpYaw), 0, -Math.cos(fpYaw));
 function setCam(m) {
   if (!CAMS.includes(m)) return; camMode = m; localStorage.setItem('bb:cam', m); camInit = false;
@@ -1423,8 +1646,9 @@ function placeCamera(dt) {
     camera.position.copy(camPos); camera.lookAt(camTarget); return;
   }
   if (mode === 'overhead') {
-    const d = Math.max(27 / Math.tan(Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * aspect)), 19 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
-    camTarget.set(0, 0, 0); camPos.set(0, d * .97, d * .25);
+    const m = mapLocal(), half = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+    const d = Math.max(((m.rMax - m.rMin) / 2 + 2) / (half * aspect), ((m.fMax - m.fMin) / 2 + 3) / half);
+    camTarget.set(0, 0, 0); camPos.set(0, d * .97, 0).addScaledVector(camF, -d * .25);
   } else {
     const focus = me?.alive ? me.pos : (living(0)[0]?.pos ?? new THREE.Vector3());
     const v = followView(focus, me?.alive ? me.aim : new THREE.Vector3(), aspect);
@@ -1446,7 +1670,7 @@ function fadeWalls() {
   const focus = me?.alive ? me.pos : null;
   for (const { b, mats } of boxMeshes) {
     let fade = false;
-    if (focus && mode === 'follow' && b.tall) fade = segHits(camera.position.x, camera.position.z, focus.x, focus.z, b, .3) && b.z > focus.z - .5;
+    if (focus && mode === 'follow' && b.tall) fade = segHits(camera.position.x, camera.position.z, focus.x, focus.z, b, .3) && (b.x - focus.x) * camF.x + (b.z - focus.z) * camF.z < .5;
     const target = fade ? .22 : 1;
     for (const m of mats) { m.opacity += (target - m.opacity) * .25; m.depthWrite = m.opacity > .95; }
   }
@@ -1537,21 +1761,30 @@ function drawFx(dt) {
 }
 // minimap
 const mini = $('#mini'), mg = mini.getContext('2d');
+/** Minimap frame: the map in the view basis (up = camF), letterboxed into the canvas. */
+function miniFrame() {
+  const W = mini.width, H = mini.height, m = mapLocal(), sc = Math.min(W / (m.rMax - m.rMin), H / (m.fMax - m.fMin));
+  const ox = (W - (m.rMax - m.rMin) * sc) / 2, oy = (H - (m.fMax - m.fMin) * sc) / 2;
+  const at = (x, z) => { const q = toLocal({ x, z }); return [ox + (q.r - m.rMin) * sc, oy + (m.fMax - q.f) * sc]; };
+  const back = (cx, cy) => fromLocal((cx - ox) / sc + m.rMin, m.fMax - (cy - oy) / sc);
+  return { W, H, m, sc, at, back };
+}
 function drawMini() {
-  const W = mini.width, H = mini.height, sx = W / (MAP.maxX - MAP.minX), sz = H / (MAP.maxZ - MAP.minZ), X = (x) => (x - MAP.minX) * sx, Z = (z) => (z - MAP.minZ) * sz;
-  mg.fillStyle = '#eef3ec'; mg.fillRect(0, 0, W, H);
-  for (const [k, s] of Object.entries(SITES)) { mg.fillStyle = SITE_COL[k].css + '33'; mg.beginPath(); mg.arc(X(s.x), Z(s.z), SITE_R * sx, 0, 7); mg.fill(); mg.fillStyle = SITE_COL[k].css; mg.font = '800 12px system-ui'; mg.fillText(k, X(s.x) - 4, Z(s.z) + 4); }
-  for (const b of BOXES) { mg.fillStyle = b.tall ? '#8f978a' : '#c39a63'; mg.fillRect(X(b.minX), Z(b.minZ), b.w * sx, b.d * sz); }
+  const { W, H, sc, at } = miniFrame(), sx = sc, X = (x, z) => at(x, z)[0], Z = (x, z) => at(x, z)[1];
+  mg.fillStyle = '#0f3f42'; mg.fillRect(0, 0, W, H);
+  { const [ax, ay] = at(MAP.minX, MAP.minZ), [bx, by] = at(MAP.maxX, MAP.maxZ); mg.fillStyle = '#e9f2e4'; mg.fillRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay)); }
+  for (const [k, s] of Object.entries(SITES)) { const [x, y] = at(s.x, s.z); mg.fillStyle = SITE_COL[k].css + '44'; mg.beginPath(); mg.arc(x, y, SITE_R * sx, 0, 7); mg.fill(); mg.fillStyle = SITE_COL[k].css; mg.font = '800 12px system-ui'; mg.fillText(k, x - 4, y + 4); }
+  for (const b of BOXES) { const [ax, ay] = at(b.minX, b.minZ), [bx, by] = at(b.maxX, b.maxZ); mg.fillStyle = b.tall ? '#7d8778' : '#c39a63'; mg.fillRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay)); }
   for (const u of units) {
-    if (u.side === 1 && u.alive && markedBy(u, 0)) { mg.strokeStyle = '#ff4d63'; mg.lineWidth = 2; mg.strokeRect(X(u.pos.x) - 5, Z(u.pos.z) - 5, 10, 10); mg.lineWidth = 1; }
-    if (u.side === 1 && u.alive && now - u.seenAt > .35) { const m = memory[0].get(u); if (m) { mg.strokeStyle = '#e0782a99'; mg.strokeRect(X(m.pos.x) - 3, Z(m.pos.z) - 3, 6, 6); } continue; }
-    const x = X(u.pos.x), z = Z(u.pos.z);
+    if (u.side === 1 && u.alive && markedBy(u, 0)) { mg.strokeStyle = '#ff4d63'; mg.lineWidth = 2; mg.strokeRect(X(u.pos.x, u.pos.z) - 5, Z(u.pos.x, u.pos.z) - 5, 10, 10); mg.lineWidth = 1; }
+    if (u.side === 1 && u.alive && now - u.seenAt > .35) { const m = memory[0].get(u); if (m) { mg.strokeStyle = '#e0782a99'; mg.strokeRect(X(m.pos.x, m.pos.z) - 3, Z(m.pos.x, m.pos.z) - 3, 6, 6); } continue; }
+    const x = X(u.pos.x, u.pos.z), z = Z(u.pos.x, u.pos.z);
     mg.fillStyle = !u.alive ? '#9aa095' : u.side === 0 ? '#1fa35a' : '#e0782a';
     if (u.side === 0) { mg.beginPath(); mg.arc(x, z, u === me ? 5 : 3.5, 0, 7); mg.fill(); if (u === me) { mg.strokeStyle = '#0f2418'; mg.lineWidth = 2; mg.stroke(); mg.lineWidth = 1; } }
     else { mg.save(); mg.translate(x, z); mg.rotate(Math.PI / 4); mg.fillRect(-3.5, -3.5, 7, 7); mg.restore(); }
   }
-  if (bag.state !== 'carried' || bag.carrier?.side === 0 || now - (bag.carrier?.seenAt ?? -9) < .35) { mg.fillStyle = bag.state === 'planted' ? '#d11f3a' : '#c99a1a'; mg.fillRect(X(bag.pos.x) - 3, Z(bag.pos.z) - 3, 6, 6); }
-  if (me?.alive) { mg.strokeStyle = '#1b8a4aaa'; mg.beginPath(); mg.moveTo(X(me.pos.x), Z(me.pos.z)); mg.lineTo(X(me.pos.x + me.aim.x * 4), Z(me.pos.z + me.aim.z * 4)); mg.stroke(); }
+  if (bag.state !== 'carried' || bag.carrier?.side === 0 || now - (bag.carrier?.seenAt ?? -9) < .35) { mg.fillStyle = bag.state === 'planted' ? '#d11f3a' : '#c99a1a'; mg.fillRect(X(bag.pos.x, bag.pos.z) - 3, Z(bag.pos.x, bag.pos.z) - 3, 6, 6); }
+  if (me?.alive) { mg.strokeStyle = '#1b8a4aaa'; mg.beginPath(); mg.moveTo(X(me.pos.x, me.pos.z), Z(me.pos.x, me.pos.z)); mg.lineTo(X(me.pos.x + me.aim.x * 4, me.pos.z + me.aim.z * 4), Z(me.pos.x + me.aim.x * 4, me.pos.z + me.aim.z * 4)); mg.stroke(); }
 }
 function paintHud() {
   const c = $('#clock'); c.textContent = fmt(round.clock);
@@ -1630,8 +1863,9 @@ canvas.addEventListener('pointerdown', (e) => {
 addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') input.mouseFire = false; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 mini.addEventListener('pointerdown', (e) => {
-  const r = mini.getBoundingClientRect(); const x = MAP.minX + (e.clientX - r.left) / r.width * (MAP.maxX - MAP.minX), z = MAP.minZ + (e.clientY - r.top) / r.height * (MAP.maxZ - MAP.minZ);
-  const p = new THREE.Vector3(x, 0, z);
+  const r = mini.getBoundingClientRect(), f = miniFrame();
+  const p = f.back((e.clientX - r.left) / r.width * f.W, (e.clientY - r.top) / r.height * f.H);
+  p.x = Math.max(MAP.minX + .5, Math.min(MAP.maxX - .5, p.x)); p.z = Math.max(MAP.minZ + .5, Math.min(MAP.maxZ - .5, p.z));
   if (touchUI) { moveArmed = true; setPreview(p); paintUI(); } else orderOthers('move', p, e.shiftKey);
 });
 $('#move-send').onclick = () => { if (preview.point) orderOthers('move', preview.point); };
@@ -1815,7 +2049,7 @@ try {
 window.__bb = {
   get round() { return round; }, get match() { return match; }, get bag() { return { state: bag?.state, carrier: bag?.carrier?.card.ticker, pos: bag?.pos }; },
   get me() { return me && { ticker: me.card.ticker, role: me.role.key, hp: me.hp, pos: me.pos.clone(), alive: me.alive }; },
-  get units() { return units.map((u) => ({ side: u.side, i: u.i, ticker: u.card.ticker, role: u.role.key, hp: Math.round(u.hp), alive: u.alive, x: +u.pos.x.toFixed(2), z: +u.pos.z.toFixed(2), order: u.order.kind, acting: u.acting, tier: u.loadout.tier, candle: u.candle.phase, charges: u.candle.charges, cd: +u.candle.cd.toFixed(1), dmg: Math.round(u.stats.dmg), kills: u.stats.kills, candleHits: u.stats.candleHits, marked: markedBy(u, 1 - u.side) })); },
+  get units() { return units.map((u) => ({ side: u.side, i: u.i, ticker: u.card.ticker, role: u.role.key, hp: Math.round(u.hp), alive: u.alive, x: +u.pos.x.toFixed(2), z: +u.pos.z.toFixed(2), order: u.order.kind, acting: u.acting, tier: u.loadout.tier, candle: u.candle.phase, charges: u.candle.charges, cd: +u.candle.cd.toFixed(1), dmg: Math.round(u.stats.dmg), kills: u.stats.kills, candleHits: u.stats.candleHits, marked: markedBy(u, 1 - u.side), job: u.job ?? null, doing: u.jobNow ?? null, plays: u.stats.plays.map((p) => p.title) })); },
   get summary() { return $('#result-play').textContent; },
   get fps() { const v = fpsN / Math.max(.001, fpsAcc); fpsAcc = 0; fpsN = 0; return Math.round(v); },
   get shots() { return shotStats; },
@@ -1831,7 +2065,7 @@ window.__bb = {
     hp(side, i, v) { const u = units.find((w) => w.side === side && w.i === i); if (v <= 0) eliminate(u, units.find((w) => w.side !== side && w.alive)); else u.hp = v; },
     freezeBots(on = true, side = 1) { for (const u of units) if (u.side === side) u.role = { ...u.role, speed: on ? 0 : arenaRole(u.card.role).speed, range: on ? 0 : arenaRole(u.card.role).range }; },
     clock(v) { round.clock = v; },
-    speed(k) { timeScale = k; }, oldEscort(on = true) { qaOldEscort = on; }, noScreen(on = true) { qaNoScreen = on; },
+    speed(k) { timeScale = k; }, oldEscort(on = true) { qaOldEscort = on; }, noScreen(on = true) { qaNoScreen = on; }, noRoles(on = true) { qaNoRoles = on; },
     botSite(k) { bot.site = k; bot.switched = true; },
     cam(m) { setCam(m); return camMode; }, noCandles(on = true) { qaNoCandles = on; }, yaw(a) { fpYaw = a; },
     candle(side, i, x, z) { const u = units.find((v) => v.side === side && v.i === i); return castCandle(u, new THREE.Vector3(x, 0, z)); },
