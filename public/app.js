@@ -59,15 +59,14 @@ for (const d of document.querySelectorAll('dialog')) {
 
 // ---------------- home ----------------
 /**
- * The replay on Home: a still by default. The clip loads and plays only when it is welcome: no reduced motion,
- * no Save-Data, not a 2G connection, and the frame on screen. It is muted, loops, and pauses on a tap.
- * The step list under it follows the clip; with the still, all three steps show.
+ * The arena behind Home: a still by default. The clip loads and plays only when it is welcome: no reduced motion,
+ * no Save-Data, not a 2G connection, and the hero on screen. It is muted, loops, and pauses on a tap.
  */
 function initReplay() {
   const v = $('#replay-video'), still = $('#replay-still'), btn = $('#replay-toggle'), steps = [...document.querySelectorAll('#replay-steps li')];
   const net = navigator.connection;
   const welcome = !matchMedia('(prefers-reduced-motion: reduce)').matches && !net?.saveData && !/(^|-)2g$/.test(net?.effectiveType ?? '');
-  if (!welcome || !v) return;
+  if (!welcome || !v) { steps.forEach((li) => li.classList.add('on')); return; }
   const start = () => {
     if (v.dataset.on) return; v.dataset.on = '1';
     v.innerHTML = '<source src="/media/home-play.webm" type="video/webm">';
@@ -78,10 +77,10 @@ function initReplay() {
   };
   v.addEventListener('timeupdate', () => {
     const t = v.currentTime; let cur = 0; steps.forEach((li, i) => { if (t >= Number(li.dataset.t)) cur = i; });
-    steps.forEach((li, i) => li.classList.toggle('on', i === cur)); $('#replay-step').textContent = steps[cur].querySelector('b').textContent;
+    steps.forEach((li, i) => li.classList.toggle('on', i === cur));
   });
-  btn.onclick = () => { if (v.paused) { v.play(); btn.textContent = 'Pause'; btn.setAttribute('aria-pressed', 'false'); } else { v.pause(); btn.textContent = 'Play'; btn.setAttribute('aria-pressed', 'true'); } };
-  const io = new IntersectionObserver((es) => { for (const e of es) { if (e.isIntersecting) { start(); if (v.dataset.on && btn.textContent === 'Pause') v.play().catch(() => {}); } else if (!v.paused) v.pause(); } }, { threshold: .35 });
+  btn.onclick = () => { if (v.paused) { v.play(); btn.textContent = 'Pause replay'; btn.setAttribute('aria-pressed', 'false'); } else { v.pause(); btn.textContent = 'Play replay'; btn.setAttribute('aria-pressed', 'true'); } };
+  const io = new IntersectionObserver((es) => { for (const e of es) { if (e.isIntersecting) { start(); if (v.dataset.on && btn.textContent === 'Pause replay') v.play().catch(() => {}); } else if (!v.paused) v.pause(); } }, { threshold: .2 });
   // after the page is interactive, so the clip never competes with the Play button
   addEventListener('load', () => setTimeout(() => io.observe($('#replay')), 400), { once: true });
   if (document.readyState === 'complete') setTimeout(() => io.observe($('#replay')), 400);
@@ -106,19 +105,124 @@ async function loadResumeSeats() {
 }
 addEventListener('pageshow', (event) => { if (event.persisted && !$('#v-home').hidden) loadResumeSeats(); });
 
-async function startSolo(name = '') {
+/** The 24-hour challenge in one line on Home: time left and the prize per winning spot. */
+async function loadContestTeaser() {
   try {
-    const r = await api('', { name: name || 'Player', solo: true });
+    const r = await fetch('/api/contest'); if (!r.ok) return; const c = await r.json();
+    const left = c.endsAt - c.serverNow, h = Math.floor(left / 3600_000), m = Math.floor(left % 3600_000 / 60_000);
+    const a = $('#home-contest');
+    a.innerHTML = c.status === 'live' ? `<b>24-hour challenge</b> · ${h}h ${m}m left · top 3 each win ${esc(c.prizes.list[0].token)}${c.prizes.tokenMock ? ' <span class="mock">mock prize</span>' : ''} · free entry →`
+      : c.status === 'upcoming' ? `<b>24-hour challenge</b> opens soon · free entry →` : `<b>24-hour challenge</b> · standings ${c.status === 'confirmed' ? 'confirmed' : 'frozen for review'} →`;
+    a.hidden = false;
+  } catch { /* the teaser is optional */ }
+}
+function homeHistory() {
+  let list = []; try { list = JSON.parse(localStorage.getItem('bb:history') || '[]'); } catch {}
+  const btn = $('#home-history'); btn.hidden = !list.length;
+  btn.onclick = () => {
+    const when = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    $('#hh-list').innerHTML = list.map((h) => `<li class="${h.won ? 'won' : 'lost'}"><div class="h-top"><b>${h.won ? 'Win' : 'Loss'} ${h.score?.[0] ?? 0}–${h.score?.[1] ?? 0}</b><small>${esc(when(h.at))} · ${h.kind === 'scored' ? 'scored run' : h.kind === 'practice' ? 'practice' : 'solo'}</small></div>
+      <div class="h-squad">${(h.squad ?? []).map((c) => c.art ? `<img src="${esc(c.art)}" alt="$${esc(c.t)}" title="$${esc(c.t)}">` : `<span title="$${esc(c.t)}">${esc(String(c.t).slice(0, 3))}</span>`).join('')}</div>
+      <p>${esc(h.mvp?.line ?? '')}</p></li>`).join('');
+    openDialog($('#home-history-d'));
+  };
+}
+
+// ---------------- Play: the arena settles into the draft ----------------
+// Room creation starts the moment Play is pressed; the short slot animation never delays it. Skip or reduced motion
+// goes straight to the draft as soon as the room exists.
+function playTransition() {
+  const go = $('#go'), quick = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let skip = quick, done = null;
+  const finished = new Promise((ok) => { done = ok; });
+  if (!quick) { go.hidden = false; document.body.classList.add('going'); setTimeout(() => done(), 900); } else done();
+  $('#go-skip').onclick = () => { skip = true; done(); };
+  return { wait: () => (skip ? Promise.resolve() : finished), fail: () => { go.hidden = true; document.body.classList.remove('going'); } };
+}
+
+async function startSolo(name = '') {
+  const tr = playTransition();
+  try {
+    const r = await api('', { name: name || 'Player', solo: true, custom: setup.coins.map((c) => c.mint) });
     sessionStorage.setItem(tokenKey(r.roomId), r.token);
+    setup.coins = []; saveSetup();
+    await tr.wait();
     location.href = `/r/${r.roomId}`;
-  } catch (e) { toast(e.message); }
+  } catch (e) { tr.fail(); toast(e.message); }
 }
 for (const b of document.querySelectorAll('[data-solo]')) b.onclick = () => startSolo();
+
+// ---------------- draft setup: add a coin by CA ----------------
+// Home (solo or a new friend room) keeps the reviewed coins on this tab until Play; a shared lobby sends them to
+// the room, where the host can add or remove them until the second player joins and the board freezes.
+const setup = { coins: [], review: null, where: 'home' };
+try { setup.coins = JSON.parse(sessionStorage.getItem('dn:setup') || '[]').slice(0, 2); } catch {}
+const saveSetup = () => { sessionStorage.setItem('dn:setup', JSON.stringify(setup.coins)); paintSetupNote(); };
+function paintSetupNote() {
+  const n = $('#setup-note'); if (!n) return;
+  n.hidden = !setup.coins.length;
+  n.innerHTML = setup.coins.length ? `Your next draft adds ${setup.coins.map((c) => `<b>$${esc(c.ticker)}</b>`).join(' and ')} by CA. <button type="button" class="linkish" id="setup-edit">Change</button>` : '';
+  $('#setup-edit')?.addEventListener('click', () => openSetup('home'));
+}
+const coinsHere = () => (setup.where === 'lobby' ? (S.s?.custom ?? []) : setup.coins);
+function openSetup(where) {
+  setup.where = where; setup.review = null;
+  $('#ca-review').hidden = true; $('#ca-msg').textContent = ''; $('#ca-input').value = '';
+  $('#ca-play').hidden = where !== 'home';
+  paintSetupList(); openDialog($('#ca-sheet')); $('#ca-input').focus();
+}
+function paintSetupList() {
+  const list = coinsHere();
+  $('#ca-count').textContent = `${list.length} of 2`;
+  $('#ca-list').innerHTML = list.length ? list.map((c) => `<li>${c.art ? `<img src="${esc(c.art)}" alt="">` : '<span class="art glyph" aria-hidden="true">🪙</span>'}<span><b>$${esc(c.ticker)}</b><small>${esc(c.name ?? '')} · ${c.capText ? `cap ${esc(c.capText)}` : 'cap unknown'} · ${esc(c.mint.slice(0, 4))}…${esc(c.mint.slice(-4))}</small></span><button type="button" class="chip-btn" data-remove="${esc(c.mint)}" aria-label="Remove $${esc(c.ticker)}">Remove</button></li>`).join('') : '<li class="empty muted">None yet. The draft uses the live board as is.</li>';
+  $('#ca-play').disabled = false;
+}
+$('#open-setup').onclick = () => openSetup('home');
+$('#lobby-ca')?.addEventListener('click', () => openSetup('lobby'));
+$('#f-ca').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const mint = $('#ca-input').value.trim(), msg = $('#ca-msg'), box = $('#ca-review');
+  box.hidden = true; setup.review = null; msg.className = 'ca-msg'; msg.textContent = 'Looking it up on DEX Screener…'; $('#ca-look').disabled = true;
+  try {
+    const r = await fetch('/api/custom-coin', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mint }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.message || 'Lookup failed.');
+    setup.review = j; msg.textContent = '';
+    const dup = coinsHere().some((c) => c.mint === j.mint), full = coinsHere().length >= 2;
+    box.innerHTML = `<div class="ca-card">${j.art ? `<img src="${esc(j.art)}" alt="">` : '<span class="art glyph" aria-hidden="true">🪙</span>'}<div><b>$${esc(j.ticker)}</b><small>${esc(j.name)}</small></div></div>
+      <dl class="ca-facts"><div><dt>Chain</dt><dd>Solana</dd></div><div><dt>Mint</dt><dd class="mono">${esc(j.mint)}</dd></div>
+      <div><dt>Market cap</dt><dd>${j.capText ? `${esc(j.capText)} <small>${esc(j.capSource)}</small>` : 'Unknown <small>plays as Wick</small>'}</dd></div>
+      <div><dt>Pair</dt><dd>${esc(j.dex || 'DEX')} · ${esc(j.quote || '')}${j.liquidityUsd ? ` · liquidity $${Math.round(j.liquidityUsd).toLocaleString()}` : ''} <a href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">Chart</a></dd></div>
+      <div><dt>Source</dt><dd>DEX Screener · ${esc(new Date(j.quotedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))}${j.art ? '' : ' · no image'}</dd></div></dl>
+      ${j.onBoard ? '<p class="ca-warn">Already on the live board, so it is in every draft.</p>' : dup ? '<p class="ca-warn">Already added to this draft.</p>' : full ? '<p class="ca-warn">This draft already has 2 coins added by CA. Remove one first.</p>' : ''}
+      <div class="row-actions"><button class="btn" type="button" id="ca-cancel">Not this one</button><button class="btn primary" type="button" id="ca-add" ${j.onBoard || dup || full ? 'disabled' : ''}>Add $${esc(j.ticker)} to the draft</button></div>`;
+    box.hidden = false;
+    $('#ca-cancel').onclick = () => { box.hidden = true; setup.review = null; $('#ca-input').focus(); };
+    $('#ca-add').onclick = addReviewed;
+  } catch (e) { msg.className = 'ca-msg bad'; msg.textContent = e.message; }
+  finally { $('#ca-look').disabled = false; }
+};
+async function addReviewed() {
+  const j = setup.review; if (!j) return;
+  if (setup.where === 'lobby') {
+    try { onState(await api(`/${S.roomId}/custom`, { token: S.token, mint: j.mint })); toast(`$${j.ticker} added to this draft`); }
+    catch (e) { $('#ca-msg').className = 'ca-msg bad'; $('#ca-msg').textContent = e.message; return; }
+  } else { setup.coins.push({ mint: j.mint, ticker: j.ticker, name: j.name, capText: j.capText, art: j.art ?? null }); saveSetup(); }
+  setup.review = null; $('#ca-review').hidden = true; $('#ca-input').value = ''; $('#ca-msg').className = 'ca-msg ok'; $('#ca-msg').textContent = `$${j.ticker} is in. It freezes with the board when the draft starts.`;
+  paintSetupList();
+}
+$('#ca-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-remove]'); if (!b) return;
+  if (setup.where === 'lobby') { try { onState(await api(`/${S.roomId}/custom-remove`, { token: S.token, mint: b.dataset.remove })); } catch (err) { toast(err.message); } }
+  else { setup.coins = setup.coins.filter((c) => c.mint !== b.dataset.remove); saveSetup(); }
+  paintSetupList();
+});
+$('#ca-play').onclick = () => { closeDialog($('#ca-sheet')); startSolo(); };
 
 // ---------------- routing ----------------
 async function boot() {
   const m = location.pathname.match(/^\/r\/([A-Za-z0-9x]+)/);
-  if (!m) { show('v-home'); initReplay(); loadResumeSeats(); return; }
+  if (!m) { show('v-home'); initReplay(); loadResumeSeats(); loadContestTeaser(); homeHistory(); paintSetupNote(); return; }
   S.roomId = m[1];
   S.token = sessionStorage.getItem(tokenKey(S.roomId));
   const invite = new URLSearchParams(location.search).get('i');
@@ -147,7 +251,8 @@ $('#f-create').onsubmit = async (ev) => {
   const name = '';
   if (solo) return startSolo(name);
   try {
-    const r = await api('', { name: name || 'Host', solo: false });
+    const r = await api('', { name: name || 'Host', solo: false, custom: setup.coins.map((c) => c.mint) });
+    setup.coins = []; saveSetup();
     sessionStorage.setItem(tokenKey(r.roomId), r.token);
     history.pushState(null, '', `/r/${r.roomId}`);
     S.roomId = r.roomId; S.token = r.token; connect();
@@ -198,6 +303,8 @@ function render() {
   $('#lobby').hidden = !lobby || s.side !== 0;
   $('#fo-grid').hidden = lobby; $('#order').hidden = lobby; $('#strip').hidden = lobby;
   if (lobby) $('#invite-url').value = `${location.origin}/r/${s.id}?i=${s.invite}`;
+  if (lobby) $('#lobby-ca-note').innerHTML = s.custom?.length ? `Added by CA: ${s.custom.map((c) => `<b>${esc(c.ticker)}</b>`).join(', ')}. Both of you draft from the same board.` : 'Optional. Both of you draft from the same board.';
+  if (lobby && !$('#ca-sheet').hidden && setup.where === 'lobby') paintSetupList();
   if (lobby && document.activeElement !== $('#lobby-name')) $('#lobby-name').value = ['Host', 'Player'].includes(nameOf(0)) ? '' : nameOf(0);
   if (lobby && s.side !== 0) note('Waiting for the host', 0);
   const back = $('#fo-back');
@@ -282,15 +389,15 @@ function renderBoard() {
       <span class="card-main"><b>$${esc(c.ticker)}</b></span>
       <span class="card-chips">${roleChip(c.role)}${tierChip(c)}</span>
       <span class="card-trait">${esc(r.short)} · <span class="card-atk">${esc(t.short)}</span></span>
-      <span class="card-mkt">${c.stats?.cap ? `cap ${esc(c.stats.cap)}` : 'cap unknown'}</span>
+      <span class="card-mkt">${c.source === 'custom-ca' ? '<span class="ca-badge">Added by CA</span> ' : ''}${c.stats?.cap ? `cap ${esc(c.stats.cap)}` : 'cap unknown'}</span>
       ${p ? `<span class="stamp">${esc(youOrName(p.side))} · #${p.n}${p.auto ? ' auto' : ''}</span>` : ''}
     </button>`;
   }).join('') : `<p class="muted empty">No coins match. <button type="button" class="linkish" id="clear-q">Clear search</button></p>`;
   $('#clear-q')?.addEventListener('click', () => { S.q = ''; S.filter = 'All'; $('#q').value = ''; renderFilter(); renderBoard(); });
   const p = s.pool;
-  $('#pool-meta').textContent = p.mode === 'live' ? `Live Pump.fun board · caps from ${stamp(p.updatedAt)}, held for this room. Cap rank sets the tier: top 4 Red Sweep, next 6 Flush, last 6 Wick. A five holds at most ${TOP_TIER_LIMIT} Red Sweeps.`
+  $('#pool-meta').textContent = (p.custom?.length ? `Added by CA for this room: ${p.custom.map((c) => `${c.ticker}`).join(', ')}. ` : '') + (p.mode === 'live' ? `Live Pump.fun board · caps from ${stamp(p.updatedAt)}, held for this room. Cap rank sets the tier: top 4 Red Sweep, next 6 Flush, last 6 Wick. A five holds at most ${TOP_TIER_LIMIT} Red Sweeps.`
     : p.mode === 'frozen' ? `Saved Pump.fun board from ${stamp(p.pricesTo)} (the live board is unavailable, so these caps are not current). Cap rank sets the tier. A five holds at most ${TOP_TIER_LIMIT} Red Sweeps.`
-    : `Sample board · fixture coins. A five holds at most ${TOP_TIER_LIMIT} Red Sweeps.`;
+    : `Sample board · fixture coins. A five holds at most ${TOP_TIER_LIMIT} Red Sweeps.`);
 }
 $('#board').addEventListener('click', (e) => {
   const card = e.target.closest('.card[data-id]'); if (!card) return;
@@ -313,6 +420,7 @@ function detailHtml(c) {
     ${bars(c.role)}
     <div class="dt-tier t-${tierOf(c).id}"><p>${tierChip(c)} <b>${esc(tierOf(c).label)}</b></p><p>${esc(tierOf(c).preview)}</p><p class="tradeoff"><b>Tradeoff</b> ${esc(tierOf(c).tradeoff)}</p></div>
     <dl class="dt-mkt">${st.cap ? `<div><dt>Cap</dt><dd>${esc(st.cap)}</dd></div>` : '<div><dt>Cap</dt><dd>Unknown</dd></div>'}${st.price ? `<div><dt>Price</dt><dd>${esc(st.price)}</dd></div>` : ''}${st.liquidity ? `<div><dt>Liquidity</dt><dd>${esc(st.liquidity)}</dd></div>` : ''}${st.change ? `<div><dt>24h</dt><dd>${esc(st.change)}</dd></div>` : ''}</dl>
+    ${c.source === 'custom-ca' ? `<p class="dt-note ca-note"><span class="ca-badge">Added by CA</span> Mint <span class="mono">${esc(c.live?.mint ?? '')}</span>. ${c.stats?.cap ? 'Cap from DEX Screener.' : 'Cap unknown, so it plays as Wick.'} Only in this room.</p>` : ''}
     <p class="dt-note">${c.live ? `Quoted ${esc(stamp(c.live.quotedAt))}, held for this room. ` : ''}Cap sets the tier only; the role sets speed, health and range.${c.live?.links?.dexscreener ?? c.live?.links?.dex ? ` <a href="${esc(c.live.links.dexscreener ?? c.live.links.dex)}" target="_blank" rel="noopener noreferrer">Chart</a>` : ''}</p>`;
 }
 function pickState(id) {
@@ -408,7 +516,7 @@ $('#copy-invite').onclick = async () => {
 function fiveHtml(side) {
   const s = S.s; const cards = s.lineups[side];
   return `<section class="five-team ${side === s.side ? 'me' : 'them'}"><h2>${side === s.side ? 'Your Starting Five' : `${esc(nameOf(side))}'s Starting Five`}</h2>
-    <ol>${cards.map((c) => { const r = arenaRole(c.role), t = tierOf(c); return `<li>${art(c)}<div><b>$${esc(c.ticker)}</b><span class="card-chips">${roleChip(c.role)}${tierChip(c)}</span><small>${esc(r.short)} · ${esc(t.short)}</small><small class="tradeoff">${esc(t.tradeoff)}</small><small class="muted">cap ${esc(c.stats?.cap ?? 'unknown')} · pick #${c.pickNo}</small></div></li>`; }).join('')}</ol></section>`;
+    <ol>${cards.map((c) => { const r = arenaRole(c.role), t = tierOf(c); return `<li>${art(c)}<div><b>${esc(c.ticker)}${c.source === 'custom-ca' ? ' <span class="ca-badge">CA</span>' : ''}</b><span class="card-chips">${roleChip(c.role)}${tierChip(c)}</span><small>${esc(r.short)} · ${esc(t.short)}</small><small class="tradeoff">${esc(t.tradeoff)}</small><small class="muted">cap ${esc(c.stats?.cap ?? 'unknown')} · pick #${c.pickNo}</small></div></li>`; }).join('')}</ol></section>`;
 }
 function renderFive() {
   const s = S.s;

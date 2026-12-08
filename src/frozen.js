@@ -28,16 +28,17 @@ export function frozenCard(base, coin, { tier = 'wick', rank = base.rank, source
   return {
     ...JSON.parse(JSON.stringify(base)),
     rank, tier, loadout: { ...TIERS[tier].attack },
-    name: coin.name, ticker: coin.ticker, source, glyph: '🪙',
+    name: coin.name, ticker: coin.ticker, source: coin.custom ? 'custom-ca' : source, glyph: '🪙',
     colors: [`hsl(${h} 70% 60%)`, `hsl(${(h + 40) % 360} 60% 30%)`],
     ability: { ...base.ability, text: rename(base.ability.text) },
-    lore: `Real Pump.fun coin (${coin.phase === 'graduated' ? 'graduated to a DEX pool' : 'still on the bonding curve'}). Its market cap sets its tier (${TIERS[tier].name}); its role sets how it plays.`,
+    lore: coin.custom ? `Added by contract address for this room. ${coin.capText ? `Its DEX Screener market cap sets its tier (${TIERS[tier].name})` : `Its market cap is unknown, so it plays as ${TIERS[tier].name}`}; its role sets how it plays.`
+      : `Real Pump.fun coin (${coin.phase === 'graduated' ? 'graduated to a DEX pool' : 'still on the bonding curve'}). Its market cap sets its tier (${TIERS[tier].name}); its role sets how it plays.`,
     stats: { cap: coin.capText, holders: null, age: coin.ageAtQuote, change: coin.change24hText, price: coin.priceText, liquidity: coin.liquidityText },
     art: coin.art,
     live: {
       mint: coin.mint, phase: coin.phase, quotedAt: coin.quotedAt, quoteSource: coin.quoteSource, pairAddress: coin.pairAddress, dex: coin.dex,
       priceUsd: coin.priceUsd, marketCapUsd: coin.marketCapUsd, fdvUsd: coin.fdvUsd, liquidityUsd: coin.liquidityUsd, supply: coin.supply,
-      artSha256: coin.artSha256, originProof: coin.originProof, links: coin.links,
+      artSha256: coin.artSha256, originProof: coin.originProof, links: coin.links, custom: !!coin.custom,
     },
   };
 }

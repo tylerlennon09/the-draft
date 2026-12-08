@@ -3,48 +3,53 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#181b19">
+<meta name="theme-color" content="#f6f4ee">
 <title>Draft Night</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 
-<!-- Home: the game is the page. Play is plain HTML and never waits for 3D or video. -->
+<!-- Home: the arena is the page. Play is plain HTML and never waits for 3D or video. -->
 <div id="v-home" class="view" hidden>
-  <header class="hv-nav">
-    <a class="home-brand" href="/"><span aria-hidden="true"></span>Draft Night</a>
-    <nav aria-label="Main navigation"><a href="#how-to-play">How to play</a></nav>
-  </header>
-  <main>
-    <section class="hv-hero" aria-labelledby="home-title">
-      <div class="hv-copy">
-        <p class="hv-kicker"><span class="hv-tag">Bag Breach</span> 5 v 5 · real Pump.fun coins</p>
-        <h1 id="home-title">Draft your best five. Take on the trenches.</h1>
-        <p class="hv-lede">Pick five real meme coins, switch between them on the field, and plant the bag on Bot 1's squad. Bigger caps swing bigger red candles.</p>
-        <form id="f-create" class="hv-play">
-          <button class="btn primary hv-cta" type="submit" value="solo" id="play-bot">Play Bag Breach</button>
-          <button class="btn hv-alt" type="submit" value="room" id="create-room">Draft with a friend</button>
-        </form>
-        <p class="home-play-note" id="home-play-note">With a friend, you draft together. The arena is solo practice for each of you against Bot 1.</p>
-        <div id="home-resume" class="home-resume" hidden></div>
-      </div>
-      <figure class="hv-replay" id="replay">
-        <div class="hv-screen">
-          <img id="replay-still" src="/media/home-play.jpg" alt="Bag Breach in play: the Runner carries the bag up A Long with two teammates beside it" width="1280" height="720" decoding="async">
-          <video id="replay-video" muted playsinline loop preload="none" poster="/media/home-play.jpg" aria-label="Replay of one Bag Breach play: switch to the Runner, push A Long with the squad, plant the bag" hidden></video>
-          <div class="hv-bug" aria-hidden="true"><b>Replay</b><span id="replay-step">Switch · Push · Plant</span></div>
-          <button class="hv-pp" id="replay-toggle" type="button" aria-pressed="false" hidden>Pause</button>
+  <section class="hx" aria-labelledby="home-title">
+    <figure class="hx-bg" id="replay">
+      <img id="replay-still" src="/media/home-play.jpg" alt="Bag Breach in play: the Runner carries the bag up A Long with two teammates beside it" width="1280" height="720" decoding="async" fetchpriority="high">
+      <video id="replay-video" muted playsinline loop preload="none" poster="/media/home-play.jpg" aria-label="Replay of one Bag Breach play: switch to the Runner, push A Long with the squad, plant the bag" hidden></video>
+    </figure>
+    <header class="hx-nav">
+      <a class="home-brand" href="/"><span aria-hidden="true"></span>Draft Night</a>
+      <nav aria-label="Main navigation"><a href="/leaderboard.html">24-hour challenge</a><a href="#how-to-play">How to play</a><button type="button" class="linkish" id="home-history" hidden>Recent matches</button></nav>
+    </header>
+    <div class="hx-panel">
+      <p class="hx-kicker"><span class="hx-tag">Bag Breach</span> 5 v 5 · real Pump.fun coins</p>
+      <h1 id="home-title">Draft five coins. Plant the bag.</h1>
+      <p class="hx-lede">Pick five real meme coins, switch between them on the field, and breach Bot 1's site. Bigger caps swing bigger red candles.</p>
+      <form id="f-create" class="hx-play">
+        <button class="btn primary hx-cta" type="submit" value="solo" id="play-bot">Play Bag Breach</button>
+        <div class="hx-alt">
+          <button class="btn" type="submit" value="room" id="create-room">Draft with a friend</button>
+          <button class="btn" type="button" id="open-setup" aria-haspopup="dialog">Add a coin by CA</button>
         </div>
-        <figcaption>
-          <ol class="hv-steps" id="replay-steps">
-            <li data-t="0"><b>Switch</b> to your Runner and take the bag</li>
-            <li data-t="3"><b>Push</b> A Long with two teammates beside you</li>
-            <li data-t="10.5"><b>Plant</b> on Site A while the squad holds</li>
-          </ol>
-        </figcaption>
-      </figure>
-    </section>
+      </form>
+      <p class="hx-setup" id="setup-note" hidden></p>
+      <p class="home-play-note" id="home-play-note">With a friend, you draft together. The arena is solo practice for each of you against Bot 1.</p>
+      <div id="home-resume" class="home-resume" hidden></div>
+      <a class="hx-contest" id="home-contest" href="/leaderboard.html" hidden></a>
+    </div>
+    <ol class="hx-steps" id="replay-steps" aria-label="What happens in the replay">
+      <li data-t="0"><b>Switch</b> to your Runner and take the bag</li>
+      <li data-t="2.5"><b>Push</b> A Long with two teammates beside you</li>
+      <li data-t="9.5"><b>Plant</b> on Site A while the squad holds</li>
+    </ol>
+    <button class="hx-pp" id="replay-toggle" type="button" aria-pressed="false" hidden>Pause replay</button>
+  </section>
+  <div class="hx-go" id="go" hidden role="status" aria-live="polite">
+    <div class="hx-slots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <p id="go-text">Opening your draft…</p>
+    <button class="btn" type="button" id="go-skip">Skip</button>
+  </div>
+  <main>
 
     <section class="hv-roles" aria-labelledby="roles-title">
       <div class="hv-head"><h2 id="roles-title">Role decides the job. Market cap decides the candle.</h2>
@@ -106,6 +111,7 @@
     <p class="kicker">Room open</p>
     <h2 id="lobby-title">Send this invite</h2>
     <div class="invite-row"><input id="invite-url" readonly aria-label="Invite link"><button class="btn primary" id="copy-invite" type="button">Copy</button></div>
+    <p class="lobby-ca"><button class="btn" type="button" id="lobby-ca">Add a coin by CA</button> <span class="muted" id="lobby-ca-note">Optional. Both of you draft from the same board.</span></p>
     <form class="lobby-name" id="f-name"><label>Your name <input id="lobby-name" name="name" maxlength="18" placeholder="Optional" autocomplete="nickname"></label><button class="btn" type="submit">Save</button></form>
     <p class="muted">One seat left. The draft starts when they join: 40 seconds a pick, the latest Pump.fun board, held for the whole room. You draft together; the arena after is solo practice for each of you against Bot 1.</p>
   </section>
@@ -157,6 +163,32 @@
     <div class="row-actions"><button class="btn" id="five-review" type="button">Review draft</button><button class="btn primary big" id="enter" type="button">Enter Bag Breach</button></div>
   </div>
 </section>
+
+<!-- Draft setup: add a coin by contract address. Before the clock runs; the room freezes it with the board. -->
+<dialog class="sheet ca-sheet" id="ca-sheet" aria-labelledby="ca-title">
+  <button class="close-x" type="button" data-close aria-label="Close">×</button>
+  <p class="kicker">Draft setup · optional</p>
+  <h2 id="ca-title">Add a coin by CA</h2>
+  <p class="muted" id="ca-lede">Paste a Solana token mint. It joins this draft's board only, up to 2 coins, and replaces the lowest-cap coins so the board stays at 16.</p>
+  <form id="f-ca" class="ca-form" autocomplete="off">
+    <label for="ca-input">Solana mint address</label>
+    <div class="ca-row"><input id="ca-input" name="mint" inputmode="text" spellcheck="false" placeholder="e.g. 7xKX…sAsU" maxlength="64" required><button class="btn" type="submit" id="ca-look">Look up</button></div>
+  </form>
+  <p class="ca-msg" id="ca-msg" role="status" aria-live="polite"></p>
+  <div class="ca-review" id="ca-review" hidden></div>
+  <h3 class="ca-list-title">In this draft <small id="ca-count">0 of 2</small></h3>
+  <ul class="ca-list" id="ca-list"></ul>
+  <p class="muted ca-fine">Looked up on DEX Screener by exact mint. Unknown cap is shown as unknown, never as zero, and FDV is never shown as market cap. Coins with no cap play as Wick (the low-cap tier). No wallet, no trading.</p>
+  <div class="row-actions"><button class="btn" type="button" data-close>Done</button><button class="btn primary" type="button" id="ca-play" hidden>Play with these coins</button></div>
+</dialog>
+
+<dialog class="sheet" id="home-history-d" aria-labelledby="hh-title">
+  <button class="close-x" type="button" data-close aria-label="Close">×</button>
+  <h2 id="hh-title">Recent matches</h2>
+  <p class="muted">Saved on this browser only.</p>
+  <ol class="history-list" id="hh-list"></ol>
+  <div class="row-actions"><button class="btn primary" type="button" data-close>Close</button></div>
+</dialog>
 
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="/app.js"></script>

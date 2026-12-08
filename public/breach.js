@@ -2,13 +2,14 @@
 // The rules (timers, win conditions, side swap, deciding round) live in breach-rules.js; roles in roles.js.
 import * as THREE from 'three';
 import { arenaRole } from './roles.js';
-import { TIMING, newRound, stepRound, newMatch, recordRound, nextRound } from './breach-rules.js';
+import { TIMING, newRound, stepRound, newMatch, recordRound, nextRound, simClock, SIM_STEP, seededRng, bagOnSwitch, BAG_HANDOFF_RANGE } from './breach-rules.js';
 import { TIERS, loadoutOf } from './tiers.js';
 import { candleState, candleReady, startCandle, stepCandle, cancelCandle, candleSpeed, sweepDamage, clampAim, candleStatus } from './candles.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
-const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// reduced effects: the system setting, or the pause-menu switch (stored on this browser)
+let reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || localStorage.getItem('bb:fx') === 'low';
 const touchUI = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch');
 
 // ======================= MAP =======================
@@ -139,33 +140,33 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPrefere
 renderer.setPixelRatio(Math.min(devicePixelRatio, touchUI ? 1.5 : 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x141814); scene.fog = new THREE.Fog(0x141814, 40, 80);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xd7e6da); scene.fog = new THREE.Fog(0xd7e6da, 48, 100);
 const camera = new THREE.PerspectiveCamera(48, 1, .1, 200);
-scene.add(new THREE.HemisphereLight(0xe8efe2, 0x2c2a22, .9));
-const sun = new THREE.DirectionalLight(0xfff3dd, 2.1); sun.position.set(-14, 26, 10); sun.castShadow = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8d927e, 1.35));
+const sun = new THREE.DirectionalLight(0xfff6e6, 2.4); sun.position.set(-14, 26, 10); sun.castShadow = true;
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 22, bottom: -22, near: 1, far: 70 }); sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; sun.shadow.normalBias = .02;
 scene.add(sun);
 
 const COL = { mint: 0xa7d9b5, sand: 0xe6ba87, bad: 0xff6a4d, out: 0x4b514a };
 const landmarkBlink = [];
-const SITE_COL = { A: { hex: 0xe6ba87, css: '#e6ba87' }, B: { hex: 0xb9dcc4, css: '#b9dcc4' } };
+const SITE_COL = { A: { hex: 0xe39a4c, css: '#c8701f' }, B: { hex: 0x7fc79a, css: '#2f8a57' } };
 function groundTexture() {
   const c = document.createElement('canvas'); c.width = 1536; c.height = 1088; const g = c.getContext('2d');
   const sx = c.width / (MAP.maxX - MAP.minX), sz = c.height / (MAP.maxZ - MAP.minZ), X = (x) => (x - MAP.minX) * sx, Z = (z) => (z - MAP.minZ) * sz;
-  g.fillStyle = '#262b25'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#b9c2b0'; g.fillRect(0, 0, c.width, c.height);
   for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${Math.random() < .5 ? '255,255,255' : '0,0,0'},${Math.random() * .035})`; g.fillRect(Math.random() * c.width, Math.random() * c.height, 3 + Math.random() * 14, 3 + Math.random() * 14); }
-  g.strokeStyle = 'rgba(255,255,255,.05)'; g.lineWidth = 2;
+  g.strokeStyle = 'rgba(30,44,36,.07)'; g.lineWidth = 2;
   for (let x = MAP.minX; x <= MAP.maxX; x += 2) { g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), c.height); g.stroke(); }
   for (let z = MAP.minZ; z <= MAP.maxZ; z += 2) { g.beginPath(); g.moveTo(0, Z(z)); g.lineTo(c.width, Z(z)); g.stroke(); }
   // lanes and zones
-  g.fillStyle = 'rgba(167,217,181,.06)'; g.fillRect(X(-24), Z(-5), X(-15) - X(-24), Z(5) - Z(-5));
-  g.fillStyle = 'rgba(230,186,135,.06)'; g.fillRect(X(20.5), Z(-5), X(24) - X(20.5), Z(5) - Z(-5));
+  g.fillStyle = 'rgba(47,138,87,.12)'; g.fillRect(X(-24), Z(-5), X(-15) - X(-24), Z(5) - Z(-5));
+  g.fillStyle = 'rgba(200,112,31,.12)'; g.fillRect(X(20.5), Z(-5), X(24) - X(20.5), Z(5) - Z(-5));
   // sites: A is warm (sand, hazard stripes), B is cool (sage, tiles)
   for (const [k, s] of Object.entries(SITES)) {
     const col = SITE_COL[k];
     g.save(); g.beginPath(); g.arc(X(s.x), Z(s.z), SITE_R * sx, 0, 7); g.clip();
-    if (k === 'A') { g.fillStyle = 'rgba(230,186,135,.16)'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = 'rgba(230,186,135,.22)'; g.lineWidth = 10; for (let d = -c.height; d < c.width; d += 30) { g.beginPath(); g.moveTo(d, 0); g.lineTo(d + c.height, c.height); g.stroke(); } }
-    else { g.fillStyle = 'rgba(167,217,181,.12)'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = 'rgba(207,227,212,.2)'; g.lineWidth = 3; for (let x = 0; x < c.width; x += sx) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, c.height); g.stroke(); } for (let z = 0; z < c.height; z += sz) { g.beginPath(); g.moveTo(0, z); g.lineTo(c.width, z); g.stroke(); } }
+    if (k === 'A') { g.fillStyle = 'rgba(227,154,76,.22)'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = 'rgba(200,112,31,.25)'; g.lineWidth = 10; for (let d = -c.height; d < c.width; d += 30) { g.beginPath(); g.moveTo(d, 0); g.lineTo(d + c.height, c.height); g.stroke(); } }
+    else { g.fillStyle = 'rgba(127,199,154,.24)'; g.fillRect(0, 0, c.width, c.height); g.strokeStyle = 'rgba(47,138,87,.22)'; g.lineWidth = 3; for (let x = 0; x < c.width; x += sx) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, c.height); g.stroke(); } for (let z = 0; z < c.height; z += sz) { g.beginPath(); g.moveTo(0, z); g.lineTo(c.width, z); g.stroke(); } }
     g.restore();
     g.strokeStyle = col.css; g.lineWidth = 8; g.setLineDash([22, 14]); g.beginPath(); g.arc(X(s.x), Z(s.z), SITE_R * sx, 0, 7); g.stroke(); g.setLineDash([]);
     g.fillStyle = col.css; g.globalAlpha = .7; g.font = `900 ${Math.round(4 * sx)}px Arial Black, Impact, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(k, X(s.x), Z(s.z)); g.globalAlpha = 1;
@@ -179,7 +180,7 @@ function groundTexture() {
       const [ax, az] = pts[n - 1], [bx, bz] = pts[n], len = Math.hypot(bx - ax, bz - az), a = Math.atan2(Z(bz) - Z(az), X(bx) - X(ax));
       for (let d = 2.2; d < len - .6; d += 4.5) { const t = d / len; g.save(); g.translate(X(ax + (bx - ax) * t), Z(az + (bz - az) * t)); g.rotate(a); g.beginPath(); g.moveTo(16, 0); g.lineTo(-10, -14); g.lineTo(-4, 0); g.lineTo(-10, 14); g.closePath(); g.fill(); g.restore(); }
     }
-    if (label) { const [x, z] = pts[at]; g.globalAlpha = .9; g.font = `900 ${Math.round(1.15 * sx)}px Arial Black, Impact, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = 'rgba(20,24,20,.85)'; g.strokeText(label, X(x) + 8, Z(z) - .9 * sz); g.fillText(label, X(x) + 8, Z(z) - .9 * sz); }
+    if (label) { const [x, z] = pts[at]; g.globalAlpha = .9; g.font = `900 ${Math.round(1.15 * sx)}px Arial Black, Impact, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = 'rgba(255,255,255,.9)'; g.strokeText(label, X(x) + 8, Z(z) - .9 * sz); g.fillText(label, X(x) + 8, Z(z) - .9 * sz); }
     g.globalAlpha = 1; g.lineCap = 'butt';
   };
   for (const [k, sgn] of [['A', -1], ['B', 1]]) {
@@ -187,12 +188,12 @@ function groundTexture() {
     route([[-19.6, 5.2 * sgn], [-17, 11.6 * sgn], [-13.6, 13.6 * sgn], [-9.6, 16 * sgn], [-3, 15.6 * sgn], [8, 15.5 * sgn], [12.5, 15.5 * sgn], [14.9, 13.9 * sgn]], css, `${k} LONG →`);
     route([[8, 0], [11.4, 3.8 * sgn], [13, 7.2 * sgn], [14.8, 9.2 * sgn]], css, `${k}`, 1);
   }
-  route([[-19.4, 0], [-13.6, 0], [-3, -1.5], [3, -1.5], [8, 0]], 'rgba(244,239,228,.9)', 'MID →');
+  route([[-19.4, 0], [-13.6, 0], [-3, -1.5], [3, -1.5], [8, 0]], 'rgba(36,52,42,.85)', 'MID →');
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(MAP.maxX - MAP.minX, MAP.maxZ - MAP.minZ), new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: .95 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-const skirt = new THREE.Mesh(new THREE.PlaneGeometry(140, 120), new THREE.MeshStandardMaterial({ color: 0x1a1e19 })); skirt.rotation.x = -Math.PI / 2; skirt.position.y = -.02; scene.add(skirt);
+const skirt = new THREE.Mesh(new THREE.PlaneGeometry(140, 120), new THREE.MeshStandardMaterial({ color: 0xa6b09e })); skirt.rotation.x = -Math.PI / 2; skirt.position.y = -.02; scene.add(skirt);
 // Walls are pale concrete with a dark footing and a light cap; waist cover takes a shape by where it sits
 // (crates on Site A, sandbags on Site B, barriers in mid, barrels on the connector). Collision is always the box.
 const boxMeshes = [];
@@ -212,9 +213,9 @@ for (const b of BOXES) {
   if (b.tall) {
     // site entrance walls carry the site's colour band
     const site = Math.abs(b.x - 11) < .1 ? (b.z < 0 ? 'A' : 'B') : null;
-    const wall = stdMat(0x6f776d); mats.push(wall);
+    const wall = stdMat(0xc3c8bb); mats.push(wall);
     const body = mesh(new THREE.BoxGeometry(b.w, b.h, b.d), wall, 0, b.h / 2, 0, grp);
-    const foot = stdMat(0x3c423b); mats.push(foot); mesh(new THREE.BoxGeometry(b.w + .06, .35, b.d + .06), foot, 0, .175, 0, grp);
+    const foot = stdMat(0x737a6d); mats.push(foot); mesh(new THREE.BoxGeometry(b.w + .06, .35, b.d + .06), foot, 0, .175, 0, grp);
     const cap = stdMat(site ? SITE_COL[site].hex : 0x9aa396); mats.push(cap); mesh(new THREE.BoxGeometry(b.w + .1, site ? .3 : .12, b.d + .1), cap, 0, b.h + (site ? .15 : .06), 0, grp);
     const lines = new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry), edgeMat); lines.position.y = b.h / 2; grp.add(lines);
   } else {
@@ -244,7 +245,7 @@ for (const b of BOXES) {
   }
   boxMeshes.push({ b, mats });
 }
-const rim = new THREE.MeshStandardMaterial({ color: 0x3a413a });
+const rim = new THREE.MeshStandardMaterial({ color: 0x8d9688 });
 for (const [x, z, w, d] of [[0, MAP.minZ - .3, 49.2, .6], [0, MAP.maxZ + .3, 49.2, .6], [MAP.minX - .3, 0, .6, 34.6], [MAP.maxX + .3, 0, .6, 34.6]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, d), rim); m.position.set(x, .7, z); m.receiveShadow = true; scene.add(m); }
 
 // Landmarks: a water tower behind Site A, a radio mast behind Site B, and lettered signboards on each site's entrance wall.
@@ -322,15 +323,17 @@ function makeUnit(card, side, i) {
   return {
     card, side, i, role, hp: role.hp, maxHp: role.hp, alive: true, g, body, bodyMat, base, coinGroup, facing, bag, chevron, halo, tag,
     pos: g.position, vel: new THREE.Vector3(), aim: new THREE.Vector3(1, 0, 0), path: [], pathGoal: null, repath: 0,
-    order: { kind: ally ? 'escort' : 'hold', point: null }, goal: null, cd: Math.random() * .3, focus: null, seenAt: -99, react: 0,
+    order: { kind: ally ? 'escort' : 'hold', point: null }, goal: null, cd: rand() * .3, focus: null, seenAt: -99, react: 0,
     acting: null, flash: 0, still: 0, lastHitBy: null,
     loadout: loadoutOf(card), candle: candleState(loadoutOf(card)), candleAim: null, telegraph: null, markedUntil: -99, markSide: null, dodge: 0,
-    stats: { dmg: 0, kills: 0, candleHits: 0, where: null },
+    stats: { dmg: 0, kills: 0, candleHits: 0, where: null, plants: 0, defuses: 0 }, punch: 0,
   };
 }
 
 // ======================= STATE =======================
 let teams = null, names = ['You', 'Bot 1'], roomId = null, practice = false;
+// a scored leaderboard run (?run=): fixed lineups, seeded rolls, results go to the server at the end of the match
+let contest = null, rand = Math.random, matchNo = 1;
 let plantLine = '', match, round, bag, me = null, clock = 0, mode = 'follow', moveArmed = false, paused = true, decisive = '';
 const memory = [new Map(), new Map()]; // per side: enemy unit -> { pos, t }
 const input = { keys: new Set(), stick: new THREE.Vector2(), aim: new THREE.Vector3(5, 0, 0), aimValid: false, fire: false, act: false, mouseFire: false };
@@ -349,13 +352,13 @@ function sfx(kind) {
     if (audio.state === 'suspended') audio.resume();
     const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
     const spec = { fire: [520, 220, .06, 'square', .05], hit: [880, 600, .07, 'triangle', .08], out: [300, 90, .35, 'sawtooth', .09], bag: [660, 990, .18, 'sine', .1],
-      plant: [740, 740, .09, 'square', .06], tick: [1200, 1200, .05, 'sine', .05], win: [520, 1040, .5, 'triangle', .12], lose: [400, 160, .5, 'triangle', .1], interrupt: [300, 200, .15, 'square', .07], candle: [180, 90, .22, 'sawtooth', .09], windup: [140, 320, .9, 'sine', .07] }[kind];
+      plant: [740, 740, .09, 'square', .06], tick: [1200, 1200, .05, 'sine', .05], win: [520, 1040, .5, 'triangle', .12], lose: [400, 160, .5, 'triangle', .1], interrupt: [300, 200, .15, 'square', .07], ko: [980, 240, .32, 'square', .09], candle: [180, 90, .22, 'sawtooth', .09], windup: [140, 320, .9, 'sine', .07] }[kind];
     if (!spec) return;
     const [f0, f1, dur, type, vol] = spec; o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + .02);
   } catch { /* audio is optional */ }
 }
-function setMute(v) { muted = v; localStorage.setItem('bb:mute', v ? '1' : '0'); $('#mute').textContent = v ? 'Sound off' : 'Sound on'; $('#mute').setAttribute('aria-pressed', String(v)); }
+function setMute(v) { muted = v; localStorage.setItem('bb:mute', v ? '1' : '0'); const box = $('#set-sound'); if (box) box.checked = !v; }
 
 // ======================= FEED / UI =======================
 const feedLog = [];
@@ -407,7 +410,10 @@ function clearUnits() {
   units = [];
 }
 function startRound(spec) {
-  clearUnits(); memory[0].clear(); memory[1].clear(); decisive = '';
+  clearUnits(); memory[0].clear(); memory[1].clear(); decisive = ''; pendingSwitch = null; roundT = 0;
+  // scored runs: every roll this round comes from the event seed, so everyone faces the same Bot 1 choices
+  if (contest) rand = seededRng(`${contest.seed}:${spec.n}`);
+  if (spec.n === 1) resetMatchStats();
   round = newRound(spec);
   units = [0, 1].flatMap((side) => teams[side].map((card, i) => makeUnit(card, side, i)));
   for (const u of units) {
@@ -419,12 +425,13 @@ function startRound(spec) {
   const attackers = units.filter((u) => u.side === round.attack);
   const carrier = round.attack === 0 ? attackers[0] : [...attackers].sort((a, b) => b.role.speed - a.role.speed)[0];
   bag = { state: 'carried', carrier, pos: carrier.pos.clone(), droppedAt: 0, handTo: null };
-  bot.site = Math.random() < .5 ? 'A' : 'B'; bot.switched = false; bot.think = 0;
+  bot.site = rand() < .5 ? 'A' : 'B'; bot.switched = false; bot.think = 0;
   camInit = false; me = null; setControlled(units.find((u) => u.side === 0 && u.i === (round.attack === 0 ? carrier.i : 0)), false);
   buildRoster(); paintUI(); $('#feed').replaceChildren();
   if (practice) feed(`Practice · Bot 1 plays ${names.opponent}'s five. Not shared, not scored.`, 'key');
+  if (contest) feed(`Scored run ${contest.n} of ${contest.of} · same lineups and Bot 1 for everyone`, 'key');
   const sideText = round.attack === 0 ? 'You attack · plant the bag' : 'You defend · stop the plant';
-  $('#round-label').textContent = (round.deciding ? 'Deciding round' : `Round ${round.n}`) + (practice ? ' · Practice' : ''); $('#round-side').textContent = sideText;
+  $('#round-label').textContent = (round.deciding ? 'Deciding round' : `Round ${round.n}`) + (practice ? ' · Practice' : contest ? ` · Scored run ${contest.n}/${contest.of}` : ''); $('#round-side').textContent = sideText;
   $('#clock').textContent = fmt(round.clock);
   banner(round.deciding ? 'Deciding round' : `Round ${round.n}`, round.attack === 0 ? 'You attack' : 'You defend', spec.explain, '3');
   paused = false;
@@ -451,39 +458,139 @@ function setControlled(u, announce = true) {
   // repaint every label now, not on the next HUD tick, so the bag line, Escort, Pass and the roster never disagree for a frame
   if (round) paintHud(); else paintUI();
 }
-function switchTo(i) { const u = units.find((x) => x.side === 0 && x.i === i && x.alive); if (u && u !== me) setControlled(u); }
+/**
+ * A deliberate switch (1–5, the roster). A plant or defuse in progress stops. If your side carries the bag it goes
+ * with you under the pass rule (breach-rules bagOnSwitch): within 4.5 m and in sight it changes hands at once;
+ * otherwise the carrier walks it over and Take bag lights up when it is close. Planted and dropped bags stay put.
+ */
+function switchTo(i) {
+  const u = units.find((x) => x.side === 0 && x.i === i && x.alive); if (!u || u === me) return;
+  if (me) me.acting = null;
+  u.acting = null;
+  setControlled(u);
+  if (!round || round.phase === 'over' || round.attack !== 0) return;
+  const c = bag.carrier;
+  const rule = bagOnSwitch({ state: bag.state, carrierSide: c?.side, carrierAlive: !!c?.alive, nextIsCarrier: c === u, nextAlive: u.alive, dist: c ? c.pos.distanceTo(u.pos) : Infinity, sight: c ? sees(c.pos, u.pos) : false });
+  if (rule === 'transfer') giveBag(c, u, 'handed the bag to');
+  else if (rule === 'bring') { bag.handTo = u; c.path = []; c.acting = null; allyAt = 0; feed(`${T(c)} is bringing you the bag · ${Math.round(c.pos.distanceTo(u.pos))} m away`, 'mine key'); }
+  paintHud();
+}
 
+// per-coin totals across the match: units are rebuilt every round, the cards stay
+let mstats = new Map();
+const pageId = Math.random().toString(36).slice(2, 8);
+function resetMatchStats() { mstats = new Map(); Object.assign(you, { shots: 0, hits: 0, kills: 0, dmg: 0, plants: 0, defuses: 0 }); }
+function addRoundStats() {
+  for (const u of units) {
+    const k = `${u.side}:${u.i}`;
+    const m = mstats.get(k) ?? { side: u.side, i: u.i, card: u.card, role: u.role, kills: 0, dmg: 0, plants: 0, defuses: 0, candleHits: 0, holdKills: 0, outs: 0 };
+    m.kills += u.stats.kills; m.dmg += u.stats.dmg; m.plants += u.stats.plants; m.defuses += u.stats.defuses; m.candleHits += u.stats.candleHits;
+    if (u.side !== round.attack) m.holdKills += u.stats.kills;
+    if (!u.alive) m.outs++;
+    mstats.set(k, m);
+  }
+}
+/** The coin of the match, from what actually happened: who secured the bag, who shut the door, else who led. */
+function coinOfMatch() {
+  const ours = [...mstats.values()].filter((m) => m.side === 0), won = match.winner === 0;
+  const by = (t) => ours.find((m) => m.card.ticker === t);
+  const lastWon = [...match.rounds].reverse().find((r) => r.winner === 0);
+  if (won && lastWon) {
+    if (lastWon.attack === 0 && lastWon.planterSide === 0 && by(lastWon.planter)) { const m = by(lastWon.planter); return { m, line: `$${m.card.ticker} secured the bag`, why: `Planted at Site ${lastWon.site}${m.kills ? ` and took out ${m.kills}` : ''}.` }; }
+    if (lastWon.attack === 1 && lastWon.defuserSide === 0 && by(lastWon.defuser)) { const m = by(lastWon.defuser); return { m, line: `$${m.card.ticker} shut the door`, why: `Defused the bag at Site ${lastWon.site}.` }; }
+    if (lastWon.attack === 1) { const m = [...ours].sort((x, y) => y.holdKills - x.holdKills || y.dmg - x.dmg)[0]; if (m?.holdKills >= 2) return { m, line: `$${m.card.ticker} shut the door`, why: `${m.holdKills} takedowns holding the sites.` }; }
+  }
+  const best = [...ours].sort((x, y) => y.kills - x.kills || y.dmg - x.dmg)[0];
+  if (best && (best.kills || best.dmg >= 40)) return { m: best, line: won ? `$${best.card.ticker} led the squad` : `$${best.card.ticker} kept it close`, why: `${best.kills} takedown${best.kills === 1 ? '' : 's'} and ${Math.round(best.dmg)} damage.` };
+  return { m: null, line: won ? 'A squad win' : 'Bot 1 took this one', why: 'No standout this time. Run it back.' };
+}
+function saveHistory(mvp) {
+  const id = contest ? `run:${contest.runId}` : `${roomId}:${pageId}:${matchNo}`;
+  let list = []; try { list = JSON.parse(localStorage.getItem('bb:history') || '[]'); } catch {}
+  list = (Array.isArray(list) ? list : []).filter((x) => x?.id !== id);
+  list.unshift({ id, at: Date.now(), kind: contest ? 'scored' : practice ? 'practice' : 'solo', won: match.winner === 0, score: [...match.score],
+    squad: teams[0].map((c) => ({ t: c.ticker, art: c.art || null, mint: c.live?.mint ?? null })), mvp: { t: mvp.m?.card.ticker ?? null, art: mvp.m?.card.art ?? null, line: mvp.line },
+    rounds: match.rounds.map((r) => ({ n: r.n, a: r.attack, w: r.winner, why: r.why })), you: { ...you } });
+  localStorage.setItem('bb:history', JSON.stringify(list.slice(0, 20)));
+}
 function endRound() {
-  paused = true; input.act = false;
+  paused = true; input.act = false; input.fire = input.mouseFire = input.tapFire = false;
   const survivors = [living(0).length, living(1).length];
   recordRound(match, round, survivors);
+  addRoundStats();
   const won = round.winner === 0;
   sfx(won ? 'win' : 'lose');
   const last = match.rounds.at(-1); last.play = decisive; last.summary = playSummary();
+  Object.assign(last, { site: round.site, planter: round.planter, planterSide: round.planterSide, defuser: round.defuser, defuserSide: round.defuserSide, clockLeft: Math.max(0, round.clock), duration: +roundT.toFixed(1) });
   setPreview(null); moveArmed = false; incoming.length = 0;
   if (match.rounds.length >= 2) { localStorage.setItem('bb:coach:attack', 'done'); localStorage.setItem('bb:coach:defend', 'done'); }
   const next = nextRound(match);
-  $('#result-kicker').textContent = (practice ? 'Practice · ' : '') + (match.over ? 'Match over' : round.deciding ? 'Deciding round' : `Round ${round.n} result`);
+  $('#result-kicker').textContent = (contest ? `Scored run ${contest.n} of ${contest.of} · ` : practice ? 'Practice · ' : '') + (match.over ? 'Match over' : round.deciding ? 'Deciding round' : `Round ${round.n} result`);
   $('#result-title').textContent = match.over ? (match.winner === 0 ? 'You win Bag Breach' : 'Bot 1 wins Bag Breach') : (won ? `You take round ${round.n}` : `Bot 1 takes round ${round.n}`);
+  $('#result-score').innerHTML = `<span>You</span> <b>${match.score[0]}</b><i>–</i><b>${match.score[1]}</b> <span>Bot 1</span>`;
   $('#result-why').textContent = round.why;
   $('#result-play').textContent = last.summary || (decisive ? `${match.over ? 'Deciding play' : 'Key play'}: ${decisive}` : '');
-  $('#result-rounds').innerHTML = match.rounds.map((r) => `<li>${r.deciding ? 'Deciding round' : `Round ${r.n}`} · ${r.attack === 0 ? 'you attacked' : 'you defended'} · ${r.winner === 0 ? 'won' : 'lost'}: ${esc(r.why)}</li>`).join('');
+  $('#result-rounds').innerHTML = match.rounds.map((r) => `<li class="${r.winner === 0 ? 'won' : 'lost'}"><b>${r.deciding ? 'Deciding round' : `Round ${r.n}`}</b> · ${r.attack === 0 ? 'you attacked' : 'you defended'} · ${r.winner === 0 ? 'won' : 'lost'} · ${esc(r.why)} <small>${r.survivors[0]} of yours and ${r.survivors[1]} of Bot 1's left standing</small></li>`).join('');
+  document.querySelectorAll('#result [data-temp]').forEach((x) => x.remove());
+  const mvpBox = $('#result-mvp'), table = $('#result-table');
+  mvpBox.hidden = table.hidden = !match.over; $('#result-contest').hidden = true;
+  if (match.over) {
+    const mvp = coinOfMatch();
+    mvpBox.innerHTML = `${mvp.m ? `<button type="button" class="mvp-art" id="mvp-art" aria-label="Coin of the match: $${esc(mvp.m.card.ticker)}">${mvp.m.card.art ? `<img src="${esc(mvp.m.card.art)}" alt="">` : '<span class="art"></span>'}</button>` : ''}<div><small>Coin of the match</small><b>${esc(mvp.line)}</b><span>${esc(mvp.why)}</span></div>`;
+    let taps = 0; $('#mvp-art')?.addEventListener('click', (e) => { if (++taps === 5) { e.currentTarget.classList.add('spin'); e.currentTarget.title = 'gm'; } });
+    const ours = [...mstats.values()].filter((m) => m.side === 0).sort((x, y) => y.kills - x.kills || y.dmg - x.dmg);
+    table.querySelector('tbody').innerHTML = ours.map((m) => `<tr class="${mvp.m === m ? 'mvp' : ''}"><th scope="row">${m.card.art ? `<img src="${esc(m.card.art)}" alt="">` : '<span class="art"></span>'}<span><b>$${esc(m.card.ticker)}</b><small>${esc(m.role.label)}</small></span></th><td>${m.kills}</td><td>${Math.round(m.dmg)}</td><td>${[m.plants ? `${m.plants} plant${m.plants > 1 ? 's' : ''}` : '', m.defuses ? `${m.defuses} defuse${m.defuses > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ') || '–'}</td></tr>`).join('')
+      + `<tr class="you-row"><th scope="row" colspan="4">You, in control: ${you.hits} of ${you.shots} attacks hit · ${you.kills} takedown${you.kills === 1 ? '' : 's'} · ${Math.round(you.dmg)} damage${you.plants ? ` · ${you.plants} plant${you.plants > 1 ? 's' : ''}` : ''}${you.defuses ? ` · ${you.defuses} defuse${you.defuses > 1 ? 's' : ''}` : ''}</th></tr>`;
+    saveHistory(mvp);
+  }
   const actions = $('#result-actions'); actions.replaceChildren();
   const btn = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = `btn ${cls}`; b.textContent = label; b.onclick = fn; actions.append(b); return b; };
   if (next) {
-    $('#result-why').textContent += ` Score: You ${match.score[0]}–${match.score[1]} Bot 1.`;
-    document.querySelectorAll('#result [data-temp]').forEach((x) => x.remove());
     const p = document.createElement('p'); p.className = 'muted'; p.textContent = next.explain; $('#result-rounds').after(p); p.dataset.temp = '1';
-    btn('Back to Lineup', '', () => leave());
+    btn(contest ? 'Leave run' : 'Back to Lineup', '', () => askLeave(true));
     btn(next.deciding ? 'Play deciding round' : `Start round ${next.n}`, 'primary', () => { closeDialog($('#result')); startRound(next); }).focus();
+  } else if (contest) {
+    submitRun();
   } else {
-    document.querySelectorAll('#result [data-temp]').forEach((x) => x.remove());
+    btn('Match history', '', () => openHistory());
     btn('Back to Lineup', '', () => leave());
     btn('Draft Again', '', () => draftAgain());
-    btn('Rematch', 'primary', () => { closeDialog($('#result')); match = newMatch(); score(); startRound(nextRound(match)); }).focus();
+    btn('Rematch', 'primary', () => { closeDialog($('#result')); match = newMatch(); matchNo++; resetMatchStats(); score(); startRound(nextRound(match)); }).focus();
   }
   score();
   openDialog($('#result'));
+}
+/** Scored runs: send the round results; the server scores them and answers with the provisional rank. */
+async function submitRun() {
+  const box = $('#result-contest'), actions = $('#result-actions');
+  box.hidden = false; box.className = 'result-contest'; box.innerHTML = '<b>Sending your result…</b>';
+  const btn = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = `btn ${cls}`; b.textContent = label; b.onclick = fn; actions.append(b); return b; };
+  const report = { winner: match.winner, rounds: match.rounds.map(({ n, attack, deciding, winner, why, survivors, clockLeft, duration }) => ({ n, attack, deciding, winner, why, survivors, clockLeft, duration })) };
+  actions.replaceChildren();
+  try {
+    const r = await fetch(`/api/contest/runs/${encodeURIComponent(contest.runId)}/finish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: contest.token, report }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.message || 'The server did not take the result.'), { code: j.error });
+    const sc = j.run.score, me = j.view.me;
+    box.innerHTML = `<p><b>Scored run ${contest.n} of ${contest.of}: ${sc.win ? 'win' : 'loss'}, ${sc.points} points</b>${j.run.state === 'flagged' ? ' · flagged for organizer review' : j.run.state === 'void' ? ' · not accepted (scored as a loss)' : ''}</p>
+      <p class="rank">Provisional rank <b>#${me.rank ?? '–'}</b> of ${j.view.entrants} · ${me.wins} win${me.wins === 1 ? '' : 's'} · ${me.points} points · ${me.left} scored run${me.left === 1 ? '' : 's'} left</p>
+      ${j.view.verification === 'simulated' ? '<p class="sim">Simulated standings: results come from this browser and are not verified on the server yet. Prizes are mock values.</p>' : ''}`;
+    contest.left = me.left;
+    btn('Leaderboard', '', () => { location.href = '/leaderboard.html'; });
+    if (me.left > 0 && j.view.status === 'live') btn(`Next scored run · ${me.left} left`, 'primary', () => nextScoredRun()).focus();
+    else btn('Back to Home', 'primary', () => { location.href = '/'; }).focus();
+  } catch (e) {
+    box.classList.add('bad'); box.innerHTML = `<p><b>${esc(e.message)}</b></p><p class="sim">${e.code === 'run_closed' || e.code === 'already_scored' ? 'Nothing more to send for this run.' : 'Try again. If it never goes through, the run expires and counts as a loss.'}</p>`;
+    if (e.code !== 'run_closed' && e.code !== 'already_scored') btn('Try again', 'primary', () => submitRun());
+    btn('Leaderboard', '', () => { location.href = '/leaderboard.html'; });
+  }
+}
+async function nextScoredRun() {
+  try {
+    const r = await fetch('/api/contest/runs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: contest.token }) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.message);
+    location.href = `/breach.html?run=${encodeURIComponent(j.runId)}`;
+  } catch (e) { const box = $('#result-contest'); box.hidden = false; box.insertAdjacentHTML('beforeend', `<p class="sim">${esc(e.message)}</p>`); }
 }
 /** One or two sentences on how the round was won: who did the objective, who held which part of the map, any big candle. */
 function playSummary() {
@@ -531,7 +638,7 @@ function pickBag(u) {
 const tracers = []; const sparks = [];
 const tracerGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true); tracerGeo.rotateX(Math.PI / 2);
 const sphereGeo = new THREE.SphereGeometry(1, 10, 8);
-const SHOT_COL = { 0: 0xd8ffe4, 1: 0xffc58a, atMe: 0xff6a4d };
+const SHOT_COL = { 0: 0x1fa35a, 1: 0xe0782a, atMe: 0xff3b2f };
 function tracer(a, b, color, thick) {
   const p = a.clone().setY(1.05), q = b.clone().setY(1.0), len = p.distanceTo(q); if (len < .05) return;
   const m = new THREE.Mesh(tracerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .95, depthWrite: false }));
@@ -586,21 +693,23 @@ function shoot(u, target, aimDir) {
     // fired at nothing: the shot stops on the first wall
     const far = u.pos.clone().addScaledVector(aimDir, u.role.range), wall = firstBlock(u.pos, far, TALLS);
     tracer(u.pos, wall ?? far, col, .03);
-    if (wall) { spark(wall, 0xb8b9ad, .1, .25); if (u === me) floatText(wall, 'Blocked', 'blocked'); }
+    if (wall) { spark(wall, 0xb8b9ad, .1, .25); if (u === me) { floatText(wall, 'Wall', 'blocked'); attackWhy('Blocked by a wall'); } }
+    else if (u === me) { const far = enemiesOf(me).filter((e) => now - e.seenAt < .35).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0]; attackWhy(far ? `Out of range · ${T(far)} is ${Math.round(far.pos.distanceTo(me.pos))} m, you reach ${me.role.range} m` : 'No enemy in sight'); }
     return;
   }
   const d = u.pos.distanceTo(target.pos), pace = Math.min(1, u.vel.length() / u.role.speed);
   let acc = .9 - (d / u.role.range) * .3 - u.role.spread - pace * ((u.role.movingSpread ?? u.role.spread * 1.5) - u.role.spread + .12);
   const covered = inCover(target.pos, u.pos);
   if (covered) acc -= .22;
-  const hit = Math.random() < Math.max(.12, acc);
+  const hit = rand() < Math.max(.12, acc);
   if (target === me) underFire(u.pos, hit);
   if (!hit) {
     // a miss on a coin behind cover reads as the cover taking the shot
     const block = covered ? firstBlock(u.pos, target.pos, WAISTS) : null;
-    const end = block ?? target.pos.clone().add(new THREE.Vector3((Math.random() - .5) * 1.6, 0, (Math.random() - .5) * 1.6));
+    const end = block ?? target.pos.clone().add(new THREE.Vector3((rand() - .5) * 1.6, 0, (rand() - .5) * 1.6));
     tracer(u.pos, end, col, .03);
-    if (block) { spark(block, 0xe6ba87, .14, .3, .9); if (u === me || target === me) floatText(block, 'Cover', 'blocked'); }
+    if (block) { spark(block, 0xe6ba87, .14, .3, .9); if (u === me || target === me) floatText(block, 'Cover', 'blocked'); if (u === me) attackWhy(`${target.card.ticker} is behind cover`); }
+    else if (u === me) attackWhy('Missed');
     else spark(end, 0x8b8f86, .12, .3, .15);
     return;
   }
@@ -610,11 +719,13 @@ function shoot(u, target, aimDir) {
   if (u.role.closeBonus && d < 5) dmg *= u.role.closeBonus;
   if (target.role.holdArmor && target.vel.length() < .3) dmg *= target.role.holdArmor;
   u.focus = target; shotStats[u.side].hits++; shotStats[u.side].dmg += dmg;
+  if (u === me) { you.hits++; learned('attack'); attackWhy(''); }
+  if (!reduced) target.punch = .16;
   damage(target, dmg, u);
 }
 function damage(t, dmg, by) {
   if (!t.alive) return;
-  by.stats.dmg += Math.min(dmg, t.hp); by.stats.where = areaName(by.pos);
+  by.stats.dmg += Math.min(dmg, t.hp); by.stats.where = areaName(by.pos); if (by === me) you.dmg += Math.min(dmg, t.hp);
   t.hp -= dmg; t.flash = .12; t.lastHitBy = by;
   if (!reduced) t.pos.addScaledVector(t.pos.clone().sub(by.pos).setY(0).normalize(), .12); collide(t.pos);
   spark(t.pos, t === me ? 0xff6a4d : t.side === 0 ? 0xffd0a0 : 0xd8ffe4, .22, .26); if (t === me || by === me) sfx('hit');
@@ -628,14 +739,16 @@ function eliminate(t, by) {
   cancelCandle(t.candle, t.loadout); clearTelegraph(t);
   t.bodyMat.color.setHex(COL.out); t.coinGroup.position.y = .12; t.coinGroup.rotation.set(-Math.PI / 2, 0, 0); t.body.visible = false; t.facing.visible = false; t.base.material.opacity = .25; t.chevron.visible = false;
   t.tag.classList.add('out');
-  sfx('out');
+  sfx('out'); if (!reduced) ping(t.pos, t.side === 0 ? COL.sand : 0xff3b4d);
+  if (by === me) { you.kills++; knockout('Takedown', `${T(t)} is out`); sfx('ko'); }
+  else if (t === me) knockout('You were taken out', `${T(by)} got ${T(t)}`, 'down');
   const lastOne = living(t.side).length === 0;
   decisive = `${T(by)} took out ${T(t)}${lastOne ? `, the last ${t.side === round.attack ? 'attacker' : 'defender'}` : ''}.`;
-  feed(`${T(by)} took out ${T(t)}`, by.side === 0 ? 'mine' : 'theirs');
+  feed(by === me ? `You took out ${T(t)} with ${T(by)}` : `${T(by)} took out ${T(t)}`, by === me ? 'mine key' : by.side === 0 ? 'mine' : 'theirs');
   if (bag.carrier === t) dropBag(t, `${T(t)} went down`);
   if (t === me) {
     const next = living(0).sort((a, b) => a.pos.distanceTo(t.pos) - b.pos.distanceTo(t.pos))[0];
-    if (next) setTimeout(() => { if (!paused && (!me || !me.alive)) { setControlled(next, false); feed(`${T(t)} is out · now controlling ${T(next)}`, 'mine key'); } }, 550);
+    if (next) pendingSwitch = { at: now + .55, from: t, next };
   }
 }
 
@@ -717,7 +830,7 @@ function candleFire(u) {
   const end = target ? target.pos.clone() : (firstBlock(u.pos, u.pos.clone().addScaledVector(dir, L.range), TALLS) ?? u.pos.clone().addScaledVector(dir, L.range));
   tracer(u.pos, end, CANDLE, L.kind === 'wick' ? .05 : .075);
   const covered = target && inCover(target.pos, u.pos);
-  const lands = target && Math.random() < (L.kind === 'wick' ? (covered ? .5 : 1) : (covered ? .6 : .88));
+  const lands = target && rand() < (L.kind === 'wick' ? (covered ? .5 : 1) : (covered ? .6 : .88));
   if (!lands) { if (covered) { const b = firstBlock(u.pos, target.pos, WAISTS); if (b) spark(b, 0xe6ba87, .14, .3, .9); } else spark(end, 0x8b8f86, .12, .3, .15); return; }
   dropCandle(target.pos, L.kind === 'wick' ? 1 : .8, .4);
   let dmg = L.damage; if (target.role.holdArmor && target.vel.length() < .3) dmg *= target.role.holdArmor;
@@ -776,7 +889,7 @@ function steer(u, dir, dt, speedScale = 1) {
 }
 function followPath(u, dt, speedScale = 1) {
   if (!u.goal) { steer(u, new THREE.Vector3(), dt); return; }
-  if (!u.pathGoal || u.pathGoal.distanceTo(u.goal) > .6 || (u.repath -= dt) <= 0) { u.path = findPath(u.pos, u.goal); u.pathGoal = u.goal.clone(); u.repath = .9 + Math.random() * .4; }
+  if (!u.pathGoal || u.pathGoal.distanceTo(u.goal) > .6 || (u.repath -= dt) <= 0) { u.path = findPath(u.pos, u.goal); u.pathGoal = u.goal.clone(); u.repath = .9 + rand() * .4; }
   while (u.path.length && u.path[0].distanceTo(u.pos) < .35) u.path.shift();
   const next = u.path[0];
   if (!next || u.pos.distanceTo(u.goal) < .4) { steer(u, new THREE.Vector3(), dt); return; }
@@ -967,7 +1080,7 @@ function interactState(u) {
 }
 
 // ======================= PASSING THE BAG =======================
-const PASS_R = 4.5;
+const PASS_R = BAG_HANDOFF_RANGE; // one reach for passing, taking and switching with the bag
 /** The teammate a pass from the coin you control would reach: in reach and in sight, nearest your aim. */
 function passTarget() {
   if (!me?.alive) return null;
@@ -1010,7 +1123,6 @@ function coachSteps() {
   const atk = round.attack === 0;
   return [
     ['move', 'Move', touchUI ? 'Drag the left stick' : 'W A S D', coach.moved > 2.5],
-    ['fire', 'Fire', touchUI ? 'Hold Fire · it aims for you' : 'Aim with the mouse · click or Space', coach.fired],
     ['candle', 'Candle', `${touchUI ? 'Tap Candle' : 'Press Q'} · ${me.loadout.name}: ${TIERS[me.loadout.tier].short.toLowerCase()}`, !!coach.candle],
     ['obj', 'Objective', atk ? 'Take the bag to Site A or B · follow the painted arrows' : 'Hold Sites A and B · stop the plant', coach.obj],
   ];
@@ -1058,6 +1170,56 @@ function nextHint() {
   return 'Next · hold A and B · the minimap shows what your squad sees';
 }
 
+// ======================= ATTACK: prompt, ready state, why it did not land =======================
+// Attack is the basic shot (click or Space; the Attack button on touch). Candle is the tier attack (Q / Candle).
+// One small prompt teaches Attack from the first moment of control and retires after the first hit, on this browser.
+const you = { shots: 0, hits: 0, kills: 0, dmg: 0, plants: 0, defuses: 0 };
+const isLearned = (k) => localStorage.getItem(`bb:learned:${k}`) === '1';
+function learned(k) { if (!isLearned(k)) { localStorage.setItem(`bb:learned:${k}`, '1'); paintLearn(); } }
+function paintLearn() {
+  const el = $('#learn-attack'), show = !!round && round.phase === 'live' && me?.alive && !isLearned('attack') && !document.querySelector('dialog[open]');
+  el.hidden = !show; document.body.classList.toggle('learning-attack', show);
+  if (show) { const t = touchUI ? 'Tap <b>Attack</b> to hit the enemy in the red ring' : '<b>Attack</b>: click the arena or press <kbd>Space</kbd> · the red ring shows who you will hit'; if (el.innerHTML !== t) el.innerHTML = t;
+    const btn = touchUI ? $('#fire') : $('#attack'), r = btn?.getBoundingClientRect();
+    if (r?.width) { el.style.left = `${Math.max(8, Math.min(innerWidth - el.offsetWidth - 8, r.left + r.width / 2 - el.offsetWidth / 2))}px`; el.style.right = 'auto'; el.style.bottom = `${innerHeight - r.top + 12}px`; el.style.setProperty('--tip', `${r.left + r.width / 2 - parseFloat(el.style.left) - 8}px`); }
+  }
+}
+let whyUntil = 0;
+function attackWhy(text) { const el = $('#attack-why'); el.textContent = text; whyUntil = text ? performance.now() + 1600 : 0; el.classList.toggle('on', !!text); }
+function paintAttack() {
+  if (!me) return;
+  const ready = me.alive && me.cd <= 0 && !me.acting && me.candle.phase === 'ready' && round?.phase !== 'prep';
+  const left = me.alive ? Math.min(1, me.cd / me.role.fireEvery) : 1;
+  for (const b of [$('#attack'), $('#fire')]) { b.classList.toggle('ready', ready); b.style.setProperty('--cd', String(left)); b.classList.toggle('locked', !!aimLock); }
+  if (whyUntil && performance.now() > whyUntil) attackWhy('');
+  paintLearn();
+}
+let koT = 0;
+function knockout(kicker, text, kind = '') {
+  const el = $('#ko'); $('#ko-kicker').textContent = kicker; $('#ko-text').textContent = text; el.className = `bb-ko ${kind}`; el.hidden = false;
+  clearTimeout(koT); koT = setTimeout(() => { el.hidden = true; }, reduced ? 900 : 1300);
+}
+// where the next Attack goes: a red ring under the enemy it will hit, and (mouse) a short aim line
+const lockRing = new THREE.Mesh(new THREE.RingGeometry(.72, .92, 36), new THREE.MeshBasicMaterial({ color: 0xff3b4d, side: THREE.DoubleSide, transparent: true, opacity: .95, depthWrite: false }));
+lockRing.rotation.x = -Math.PI / 2; lockRing.position.y = .08; lockRing.visible = false; scene.add(lockRing);
+const aimGeo = new THREE.BufferGeometry(); aimGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+const aimLine = new THREE.Line(aimGeo, new THREE.LineDashedMaterial({ color: 0x17231b, dashSize: .4, gapSize: .25, transparent: true, opacity: .55 }));
+aimLine.frustumCulled = false; aimLine.visible = false; scene.add(aimLine);
+let aimLock = null;
+function drawAim() {
+  const live = round && me?.alive && (round.phase === 'live' || round.phase === 'planted');
+  const fp = camMode === 'first' && mode === 'follow';
+  aimLock = live ? assistTarget(me, touchUI ? null : me.aim, touchUI ? Math.PI : fp ? .2 : input.aimValid ? .42 : 1.1) : null;
+  lockRing.visible = !!aimLock;
+  if (aimLock) { lockRing.position.set(aimLock.pos.x, .08, aimLock.pos.z); lockRing.scale.setScalar(reduced ? 1 : 1 + Math.sin(now * 9) * .06); lockRing.material.opacity = me.cd <= 0 ? .95 : .45; }
+  aimLine.visible = !!live && !touchUI && !fp;
+  if (aimLine.visible) {
+    const end = aimLock ? aimLock.pos : me.pos.clone().addScaledVector(me.aim, me.role.range);
+    const a = aimGeo.attributes.position; a.setXYZ(0, me.pos.x, .1, me.pos.z); a.setXYZ(1, end.x, .1, end.z); a.needsUpdate = true; aimLine.computeLineDistances();
+    aimLine.material.color.setHex(aimLock ? 0xd11f3a : 0x17231b); aimLine.material.opacity = aimLock ? .75 : .35;
+  }
+}
+
 // ======================= MOVE PREVIEW =======================
 // Move sends a pair: the two teammates nearest the mark (never the coin carrying the bag), so the other two keep
 // escorting. Shift (or All 4 on touch) sends everyone. Touch shows the marks and waits for Send; a mouse shows them while Move is armed.
@@ -1101,9 +1263,11 @@ function drawMoveMarks() {
 
 // ======================= STEP =======================
 let uiAt = 0, lastTick = 0, botAt = 0, allyAt = 0, sightAt = 0;
+let pendingSwitch = null, roundT = 0;
 function step(dt) {
-  now += dt;
+  // nothing on the field moves while a menu or dialog is open: sim time, bots, hazards, cooldowns, plant and clock
   if (paused || !round || document.querySelector('dialog[open]')) return;
+  now += dt; roundT += dt;
   const prep = round.phase === 'prep';
   if (prep) {
     const ev = stepRound(round, dt, { alive: [5, 5] });
@@ -1111,7 +1275,12 @@ function step(dt) {
     if (ev.includes('live')) { banner('', '', ''); feed(round.attack === 0 ? 'Go · carry the bag to Site A or B' : 'Go · hold both sites', 'key'); sfx('tick'); }
     return;
   }
-  for (const u of units) { u.cd = Math.max(0, u.cd - dt); u.flash = Math.max(0, u.flash - dt); u.actBlock = Math.max(0, (u.actBlock ?? 0) - dt); }
+  if (pendingSwitch && now >= pendingSwitch.at) {
+    const { from, next } = pendingSwitch; pendingSwitch = null;
+    const pick = next.alive ? next : living(0).sort((a, b) => a.pos.distanceTo(from.pos) - b.pos.distanceTo(from.pos))[0];
+    if (pick && (!me || !me.alive)) { setControlled(pick, false); feed(`${T(from)} is out · now controlling ${T(pick)}`, 'mine key'); }
+  }
+  for (const u of units) { u.cd = Math.max(0, u.cd - dt); u.flash = Math.max(0, u.flash - dt); u.punch = Math.max(0, (u.punch ?? 0) - dt); u.actBlock = Math.max(0, (u.actBlock ?? 0) - dt); }
   stepCandles(dt);
   if ((sightAt -= dt) <= 0) { updateSight(); sightAt = .12; }
   if ((botAt -= dt) <= 0) { botBrain(); botAt = .35; }
@@ -1138,7 +1307,9 @@ function step(dt) {
     else if (dir.lengthSq() > .02) me.aim.copy(dir.clone().normalize());
     // a quick tap still fires once, even when it lands between two simulation steps
     if (input.candle) { input.candle = false; castCandle(me, candlePoint()); }
+    if (input.tapFire && (me.acting || me.candle.phase !== 'ready')) { input.tapFire = false; attackWhy(me.acting ? `Can't attack while ${me.acting === 'plant' ? 'planting' : 'defusing'}` : 'Candle in progress'); }
     if ((input.fire || input.mouseFire || input.tapFire) && me.cd <= 0 && !me.acting && me.candle.phase === 'ready') {
+      you.shots++;
       input.tapFire = false;
       const fp = camMode === 'first' && mode === 'follow';
       const t = assistTarget(me, touchUI ? null : me.aim, touchUI ? Math.PI : fp ? .2 : input.aimValid ? .42 : 1.1);
@@ -1185,10 +1356,10 @@ function step(dt) {
   if (defuser && Math.floor(round.defuse * 6) !== Math.floor(wasDefuse * 6)) sfx('plant');
   if (ev.includes('planted')) {
     bag.state = 'planted'; bag.pos.copy(planter.pos).setY(0); planter.bag.visible = false; bag.carrier = null; planter.acting = null;
-    decisive = plantLine = `${T(planter)} planted the bag at Site ${round.site}.`;
+    decisive = plantLine = `${T(planter)} planted the bag at Site ${round.site}.`; planter.stats.plants++; round.planter = planter.card.ticker; round.planterSide = planter.side; if (planter === me) you.plants++;
     feed(`${T(planter)} planted the bag at Site ${round.site}`, `${planter.side === 0 ? 'mine' : 'theirs'} key`); sfx('bag'); ping(bag.pos, COL.bad);
   }
-  if (ev.includes('defused')) decisive = `${T(defuser)} defused the bag at Site ${round.site} with ${round.clock.toFixed(1)} s left.`;
+  if (ev.includes('defused')) { decisive = `${T(defuser)} defused the bag at Site ${round.site} with ${round.clock.toFixed(1)} s left.`; defuser.stats.defuses++; round.defuser = defuser.card.ticker; round.defuserSide = defuser.side; if (defuser === me) you.defuses++; }
   if (ev.includes('over')) {
     if (/breached/.test(round.why)) decisive = `${plantLine} The bag held for the full ${TIMING.postplant} seconds.`;
     if (/Time ran out/.test(round.why)) decisive = round.attack === 0 ? 'Bot 1 kept you off both sites until time ran out.' : 'Your squad kept Bot 1 off both sites until time ran out.';
@@ -1298,6 +1469,8 @@ function drawUnits(dt) {
     u.facing.rotation.y = Math.atan2(u.aim.x, u.aim.z);
     if (u.alive) { u.coinGroup.rotation.set(-.5, camYaw, 0); u.coinGroup.position.y = 1.72 + (reduced ? 0 : Math.sin(now * 7 + u.i) * (u.vel.length() > .5 ? .05 : .015)); }
     u.bodyMat.emissive?.setHex(u.flash > 0 ? 0x666666 : 0x000000);
+    // a short squash on a hit: readable at a glance, off with reduced effects
+    const k = 1 + (u.punch ?? 0) * 1.5; u.body.scale.set(k, 2 - k, k); if (u.alive) u.coinGroup.scale.setScalar(1.2 * k);
     u.base.scale.setScalar(u === me ? 1.25 : 1);
     if (u === me && u.alive) u.chevron.position.y = 2.65 + (reduced ? 0 : Math.sin(now * 4) * .08);
     u.bag.visible = bag.carrier === u;
@@ -1366,19 +1539,19 @@ function drawFx(dt) {
 const mini = $('#mini'), mg = mini.getContext('2d');
 function drawMini() {
   const W = mini.width, H = mini.height, sx = W / (MAP.maxX - MAP.minX), sz = H / (MAP.maxZ - MAP.minZ), X = (x) => (x - MAP.minX) * sx, Z = (z) => (z - MAP.minZ) * sz;
-  mg.fillStyle = '#1b201a'; mg.fillRect(0, 0, W, H);
-  for (const [k, s] of Object.entries(SITES)) { mg.fillStyle = '#e6ba8733'; mg.beginPath(); mg.arc(X(s.x), Z(s.z), SITE_R * sx, 0, 7); mg.fill(); mg.fillStyle = '#e6ba87'; mg.font = '800 12px system-ui'; mg.fillText(k, X(s.x) - 4, Z(s.z) + 4); }
-  for (const b of BOXES) { mg.fillStyle = b.tall ? '#6b746c' : '#8a6f4c'; mg.fillRect(X(b.minX), Z(b.minZ), b.w * sx, b.d * sz); }
+  mg.fillStyle = '#eef3ec'; mg.fillRect(0, 0, W, H);
+  for (const [k, s] of Object.entries(SITES)) { mg.fillStyle = SITE_COL[k].css + '33'; mg.beginPath(); mg.arc(X(s.x), Z(s.z), SITE_R * sx, 0, 7); mg.fill(); mg.fillStyle = SITE_COL[k].css; mg.font = '800 12px system-ui'; mg.fillText(k, X(s.x) - 4, Z(s.z) + 4); }
+  for (const b of BOXES) { mg.fillStyle = b.tall ? '#8f978a' : '#c39a63'; mg.fillRect(X(b.minX), Z(b.minZ), b.w * sx, b.d * sz); }
   for (const u of units) {
     if (u.side === 1 && u.alive && markedBy(u, 0)) { mg.strokeStyle = '#ff4d63'; mg.lineWidth = 2; mg.strokeRect(X(u.pos.x) - 5, Z(u.pos.z) - 5, 10, 10); mg.lineWidth = 1; }
-    if (u.side === 1 && u.alive && now - u.seenAt > .35) { const m = memory[0].get(u); if (m) { mg.strokeStyle = '#e6ba8777'; mg.strokeRect(X(m.pos.x) - 3, Z(m.pos.z) - 3, 6, 6); } continue; }
+    if (u.side === 1 && u.alive && now - u.seenAt > .35) { const m = memory[0].get(u); if (m) { mg.strokeStyle = '#e0782a99'; mg.strokeRect(X(m.pos.x) - 3, Z(m.pos.z) - 3, 6, 6); } continue; }
     const x = X(u.pos.x), z = Z(u.pos.z);
-    mg.fillStyle = !u.alive ? '#555' : u.side === 0 ? '#a7d9b5' : '#e6ba87';
-    if (u.side === 0) { mg.beginPath(); mg.arc(x, z, u === me ? 5 : 3.5, 0, 7); mg.fill(); if (u === me) { mg.strokeStyle = '#fff'; mg.stroke(); } }
+    mg.fillStyle = !u.alive ? '#9aa095' : u.side === 0 ? '#1fa35a' : '#e0782a';
+    if (u.side === 0) { mg.beginPath(); mg.arc(x, z, u === me ? 5 : 3.5, 0, 7); mg.fill(); if (u === me) { mg.strokeStyle = '#0f2418'; mg.lineWidth = 2; mg.stroke(); mg.lineWidth = 1; } }
     else { mg.save(); mg.translate(x, z); mg.rotate(Math.PI / 4); mg.fillRect(-3.5, -3.5, 7, 7); mg.restore(); }
   }
-  if (bag.state !== 'carried' || bag.carrier?.side === 0 || now - (bag.carrier?.seenAt ?? -9) < .35) { mg.fillStyle = bag.state === 'planted' ? '#ff6a4d' : '#ffd27a'; mg.fillRect(X(bag.pos.x) - 3, Z(bag.pos.z) - 3, 6, 6); }
-  if (me?.alive) { mg.strokeStyle = '#a7d9b5aa'; mg.beginPath(); mg.moveTo(X(me.pos.x), Z(me.pos.z)); mg.lineTo(X(me.pos.x + me.aim.x * 4), Z(me.pos.z + me.aim.z * 4)); mg.stroke(); }
+  if (bag.state !== 'carried' || bag.carrier?.side === 0 || now - (bag.carrier?.seenAt ?? -9) < .35) { mg.fillStyle = bag.state === 'planted' ? '#d11f3a' : '#c99a1a'; mg.fillRect(X(bag.pos.x) - 3, Z(bag.pos.z) - 3, 6, 6); }
+  if (me?.alive) { mg.strokeStyle = '#1b8a4aaa'; mg.beginPath(); mg.moveTo(X(me.pos.x), Z(me.pos.z)); mg.lineTo(X(me.pos.x + me.aim.x * 4), Z(me.pos.z + me.aim.z * 4)); mg.stroke(); }
 }
 function paintHud() {
   const c = $('#clock'); c.textContent = fmt(round.clock);
@@ -1398,12 +1571,14 @@ function paintHud() {
   paintUI();
 }
 let last = performance.now(), fpsAcc = 0, fpsN = 0, timeScale = 1;
+const clk = simClock();
 function frame(t) {
   const dtReal = Math.min(.1, (t - last) / 1000); last = t; fpsAcc += dtReal; fpsN++;
-  // fixed-ish sim steps keep collisions stable even on a slow frame
-  let dt = dtReal * timeScale; while (dt > 0) { const s = Math.min(1 / 60, dt); step(s); dt -= s; }
+  // fixed 60 Hz sim steps; a pause (any open menu or dialog) stops them and resumes without a jump
+  clk.paused = paused || !!document.querySelector('dialog[open]');
+  for (let n = clk.frame(dtReal, timeScale); n > 0; n--) step(SIM_STEP);
   if (round) {
-    placeCamera(dtReal); fadeWalls(); drawUnits(dtReal); drawObjective(); drawFx(dtReal);
+    placeCamera(dtReal); fadeWalls(); drawUnits(dtReal); drawObjective(); drawFx(dtReal); drawAim(); paintAttack();
     if ((uiAt -= dtReal) <= 0) { paintHud(); drawMini(); uiAt = .1; }
   }
   renderer.render(scene, camera);
@@ -1421,7 +1596,7 @@ function groundPoint(clientX, clientY) {
   const r = canvas.getBoundingClientRect(); ndc.set((clientX - r.left) / r.width * 2 - 1, -(clientY - r.top) / r.height * 2 + 1);
   ray.setFromCamera(ndc, camera); const p = new THREE.Vector3(); return ray.ray.intersectPlane(plane, p) ? p : null;
 }
-function orderOthers(kind, point, all = false) {
+function orderOthers(kind, point, all = false, regroup = false) {
   const others = living(0).filter((u) => u !== me); if (!others.length) return;
   const list = kind === 'move' ? moveSpots(point).filter((x) => all || x[2]) : null, spots = list && new Map(list.map(([u, s]) => [u, s]));
   setPreview(null);
@@ -1434,7 +1609,9 @@ function orderOthers(kind, point, all = false) {
     u.goal = u.order.point;
   });
   if (kind === 'move') ping(point, COL.mint);
-  feed(kind === 'move' ? (list.length === others.length && others.length > 2 ? 'All four · moving to the marks' : `${list.map((x) => T(x[0])).join(' and ')} · moving to the marks`) : kind === 'hold' ? 'Squad · holding position' : `Squad · escorting ${bag.carrier?.side === 0 && bag.carrier !== me ? `$${bag.carrier.card.ticker} (the bag)` : 'you'}`, 'mine');
+  const anchorName = bag.carrier?.side === 0 && bag.carrier !== me ? `${bag.carrier.card.ticker} (the bag)` : 'you';
+  feed(kind === 'move' ? (list.length === others.length && others.length > 2 ? 'All four · moving to the marks' : `${list.map((x) => T(x[0])).join(' and ')} · moving to the marks`) : kind === 'hold' ? 'Squad · holding position' : regroup ? `Regroup · the other ${others.length} follow ${anchorName}` : `Squad · escorting ${anchorName}`, 'mine');
+  if (kind === 'escort' && !reduced) for (const u of others) ping(u.pos, COL.mint);
   moveArmed = false; allyAt = 0; paintUI();
 }
 canvas.addEventListener('pointermove', (e) => {
@@ -1461,6 +1638,10 @@ $('#move-send').onclick = () => { if (preview.point) orderOthers('move', preview
 $('#move-all').onclick = () => { if (preview.point) orderOthers('move', preview.point, true); };
 $('#move-cancel').onclick = () => { setPreview(null); moveArmed = false; feed('Move cancelled · orders unchanged', 'mine'); paintUI(); };
 $('#pass').onclick = () => passAction();
+$('#regroup').onclick = () => orderOthers('escort', null, false, true);
+// the Attack button fires once per press, same as a click on the arena or Space
+$('#attack').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); input.tapFire = true; });
+$('#attack').addEventListener('click', (e) => { if (e.detail === 0) input.tapFire = true; });
 $('#candle').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); input.candle = true; });
 $('#candle').addEventListener('click', (e) => { if (e.detail === 0) input.candle = true; });
 const typing = () => document.activeElement?.tagName === 'INPUT' || [...document.querySelectorAll('dialog')].some((d) => d.open);
@@ -1474,7 +1655,7 @@ addEventListener('keydown', (e) => {
   if (/^[1-5]$/.test(k)) switchTo(Number(k) - 1);
   if (k === 'z' && !e.repeat) orderOthers('move', input.aimValid ? input.aim.clone() : me.pos.clone().addScaledVector(me.aim, 6), e.shiftKey);
   if (k === 'x' && !e.repeat) orderOthers('hold');
-  if (k === 'c' && !e.repeat) orderOthers('escort');
+  if (k === 'c' && !e.repeat) orderOthers('escort', null, false, true);
   if (k === 'f' && !e.repeat) passAction();
   if (k === 'q' && !e.repeat) input.candle = true;
   if (k === 'g' && !e.repeat && bag.carrier === me) dropBag(me, `${T(me)} dropped it`);
@@ -1483,7 +1664,8 @@ addEventListener('keydown', (e) => {
   if (k === 'o' && !e.repeat) setOrdersOpen(!document.body.classList.contains('orders-open'));
   if (k === 'm' && !e.repeat) setMute(!muted);
   if (k === 'h' && !e.repeat) openDialog($('#help'));
-  if (k === 'escape') askLeave();
+  if (k === 'p' && !e.repeat) openPause();
+  if (k === 'escape') { e.preventDefault(); openPause(); }
 });
 addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); input.keys.delete(k); if (k === ' ') input.fire = false; if (k === 'e') input.act = false; });
 addEventListener('blur', () => { input.keys.clear(); input.fire = input.act = input.mouseFire = false; });
@@ -1499,10 +1681,7 @@ $('#orders-toggle').onclick = () => setOrdersOpen(!document.body.classList.conta
 setOrdersOpen(localStorage.getItem('bb:orders') === '1');
 function toggleView() { mode = mode === 'follow' ? 'overhead' : 'follow'; $('#view-toggle').setAttribute('aria-pressed', String(mode === 'overhead')); $('#view-toggle').textContent = mode === 'overhead' ? 'Follow' : 'Map'; }
 $('#view-toggle').onclick = toggleView;
-$('#cam-toggle').onclick = () => setCam(CAMS[(CAMS.indexOf(camMode) + 1) % CAMS.length]);
 setCam(camMode);
-$('#mute').onclick = () => setMute(!muted);
-$('#help-open').onclick = () => openDialog($('#help'));
 // touch: thumbstick + fire + action
 if (touchUI) {
   $('#touch').hidden = false; document.body.classList.add('touch');
@@ -1521,14 +1700,61 @@ if (touchUI) {
 
 // ======================= DIALOGS / NAV =======================
 let returnFocus = null;
-function openDialog(d) { if (d.open) return; returnFocus = document.activeElement; input.keys.clear(); input.fire = input.act = input.mouseFire = false; d.showModal(); }
-function closeDialog(d) { if (!d.open) return; d.close(); (returnFocus && document.contains(returnFocus) ? returnFocus : canvas).focus?.(); }
+const clearInput = () => { input.keys.clear(); input.fire = input.act = input.mouseFire = input.tapFire = input.candle = false; input.stick?.set(0, 0); const k = $('#stick-knob'); if (k) k.style.transform = ''; document.querySelectorAll('.bb-fire.on, .bb-act.on').forEach((x) => x.classList.toggle('on', false)); };
+function openDialog(d) { if (d.open) return; if (!document.querySelector('dialog[open]')) returnFocus = document.activeElement; clearInput(); if (document.pointerLockElement) document.exitPointerLock?.(); d.showModal(); }
+function closeDialog(d) { if (!d.open) return; d.close(); }
+// every dialog (Esc included) hands control back with nothing held down
+document.querySelectorAll('dialog').forEach((d) => d.addEventListener('close', () => { clearInput(); if (!document.querySelector('dialog[open]')) (returnFocus && document.contains(returnFocus) ? returnFocus : canvas).focus?.(); paintLearn(); }));
+
+// ======================= PAUSE =======================
+// The menu pauses the whole client-side match: step() runs nothing while any dialog is open (see simClock).
+// The shared draft is not affected: it keeps its own server clock.
+function openPause() {
+  if (!round || document.querySelector('dialog[open]')) return;
+  $('#pause-leave').textContent = contest ? 'Leave scored run' : roomId ? 'Back to Starting Five' : 'Home';
+  $('#pause-sub').textContent = round.phase === 'over' ? 'Between rounds.' : `${round.deciding ? 'Deciding round' : `Round ${round.n}`} · ${fmt(round.clock)} on the clock · everything on the field is stopped${contest ? ' · a scored run keeps its 30-minute limit' : ''}.`;
+  const u = me, t = u ? TIERS[u.loadout.tier] : null;
+  $('#pause-coin').innerHTML = u ? `<div class="pc-head">${u.card.art ? `<img src="${esc(u.card.art)}" alt="">` : '<span class="art"></span>'}<div><b>${esc(u.card.ticker)}</b><small>${esc(u.role.label)} · ${esc(t.name)}${u.alive ? ` · ${Math.ceil(u.hp)} of ${u.maxHp} health` : ' · out this round'}</small></div></div>
+    <p><b>Role:</b> ${esc(u.role.trait)}</p><p><b>Attack</b> (click or Space): ${u.role.damage} damage a hit, reaches ${u.role.range} m.</p>
+    <p><b>Candle</b> (Q): ${esc(t.preview)} <span class="muted">${esc(t.tradeoff)}</span></p>${u.card.live?.mint ? `<p class="muted mint">Mint ${esc(u.card.live.mint.slice(0, 4))}…${esc(u.card.live.mint.slice(-4))}${u.card.source === 'custom-ca' ? ' · added by CA' : ''}</p>` : ''}` : '<p class="muted">No coin in control.</p>';
+  $('#set-sound').checked = !muted; $('#set-fx').checked = reduced;
+  $('#set-cam').innerHTML = '<span>Camera</span>' + CAMS.map((m) => `<button type="button" class="chip-btn" data-cam="${m}" aria-pressed="${m === camMode}">${CAM_LABEL[m]}</button>`).join('');
+  openDialog($('#pause'));
+  $('#pause-resume').focus();
+}
+$('#pause-open').onclick = openPause;
+$('#pause-resume').onclick = () => closeDialog($('#pause'));
+$('#pause-controls').onclick = () => openDialog($('#help'));
+$('#pause-history').onclick = () => openHistory();
+$('#pause-leave').onclick = () => askLeave(true);
+$('#set-sound').onchange = (e) => setMute(!e.target.checked);
+$('#set-fx').onchange = (e) => { reduced = e.target.checked || matchMedia('(prefers-reduced-motion: reduce)').matches; localStorage.setItem('bb:fx', e.target.checked ? 'low' : 'full'); document.body.classList.toggle('low-fx', reduced); };
+$('#set-cam').addEventListener('click', (e) => { const b = e.target.closest('[data-cam]'); if (!b) return; setCam(b.dataset.cam); for (const x of $('#set-cam').querySelectorAll('[data-cam]')) x.setAttribute('aria-pressed', String(x.dataset.cam === camMode)); });
+document.body.classList.toggle('low-fx', reduced);
+
+// ======================= MATCH HISTORY (this browser only) =======================
+function openHistory() {
+  let list = []; try { list = JSON.parse(localStorage.getItem('bb:history') || '[]'); } catch {}
+  const when = (t) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  $('#history-list').innerHTML = list.length ? list.map((h) => `<li class="${h.won ? 'won' : 'lost'}"><div class="h-top"><b>${h.won ? 'Win' : 'Loss'} ${h.score?.[0] ?? 0}–${h.score?.[1] ?? 0}</b><small>${esc(when(h.at))} · ${h.kind === 'scored' ? 'scored run' : h.kind === 'practice' ? 'practice' : 'solo'}</small></div>
+    <div class="h-squad">${(h.squad ?? []).map((c) => c.art ? `<img src="${esc(c.art)}" alt="${esc(c.t)}" title="${esc(c.t)}">` : `<span title="${esc(c.t)}">${esc(String(c.t).slice(0, 3))}</span>`).join('')}</div>
+    <p>${esc(h.mvp?.line ?? '')} · ${(h.rounds ?? []).map((r) => `R${r.n} ${r.w === 0 ? 'won' : 'lost'}`).join(', ')}</p></li>`).join('') : '<li class="empty">No matches yet. Finish one and it shows up here.</li>';
+  openDialog($('#history'));
+}
+$('#history-clear').onclick = () => { localStorage.setItem('bb:history', '[]'); openHistory(); };
 document.querySelectorAll('dialog [data-close]').forEach((b) => b.addEventListener('click', () => closeDialog(b.closest('dialog'))));
 $('#result').addEventListener('cancel', (e) => e.preventDefault());
 const lineupUrl = () => (roomId ? `/r/${encodeURIComponent(roomId)}` : '/');
-function askLeave() { if (round && round.phase !== 'over' && !match.over) openDialog($('#leave')); else leave(); }
-function leave() { location.href = lineupUrl(); }
-$('#back').onclick = askLeave;
+function askLeave(force = false) {
+  const inProgress = round && !match.over && (round.phase !== 'over' || match.rounds.length > 0);
+  if (!inProgress) return leave();
+  $('#leave-title').textContent = contest ? 'Leave this scored run?' : 'Leave this match?';
+  $('#leave').querySelector('p').textContent = contest ? 'The run already counts. Leaving now scores it as a loss with 0 points.' : 'This match is not finished, so its progress is lost. Your Starting Five and the draft stay as they are.';
+  $('#leave-go').textContent = contest ? 'Leave run' : 'Leave match';
+  openDialog($('#leave'));
+}
+function leave() { location.href = contest ? '/leaderboard.html' : lineupUrl(); }
+$('#back').onclick = () => askLeave();
 $('#leave-go').onclick = leave;
 async function draftAgain() {
   try {
@@ -1542,6 +1768,7 @@ $('#missing-solo').onclick = draftAgain;
 // ======================= LOAD =======================
 async function load() {
   const q = new URLSearchParams(location.search);
+  if (q.get('run')) return loadRun(q.get('run'));
   roomId = q.get('room');
   const token = roomId && sessionStorage.getItem(`dn:seat:${roomId}`);
   if (!roomId || !token) throw new Error('Bag Breach plays the Starting Five from a finished draft. Start a solo draft, or open the room you drafted in from this browser tab.');
@@ -1556,6 +1783,20 @@ async function load() {
   names = [s.seats[mine]?.name || 'You', practice ? 'Bot 1' : (s.seats[theirs]?.name || 'Bot 1')];
   names[0] = 'You';
   names.opponent = s.seats[theirs]?.name ?? 'your opponent';
+}
+/** A scored leaderboard run: the server issued it, and it holds the event's fixed lineups and seed. */
+async function loadRun(runId) {
+  let me = null; try { me = JSON.parse(localStorage.getItem('dn:contest') || 'null'); } catch {}
+  if (!me?.token) throw new Error('Join the 24-hour challenge from the leaderboard to play a scored run.');
+  const r = await fetch(`/api/contest/runs/${encodeURIComponent(runId)}?${new URLSearchParams({ token: me.token })}`);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.message || 'Could not load this scored run.');
+  if (j.run.state !== 'open') { location.replace('/leaderboard.html'); throw new Error('This run is already closed. Back to the leaderboard.'); }
+  contest = { runId, token: me.token, seed: j.run.seed, n: j.run.n, of: j.run.of, rulesVersion: j.run.rulesVersion, verification: j.contest.verification };
+  teams = [j.lineups[0], j.lineups[1]]; names = ['You', 'Bot 1']; practice = false;
+  document.body.classList.add('scored');
+  $('#back').innerHTML = '← <span class="long">Leaderboard</span><span class="short">Board</span>'; $('#back').setAttribute('aria-label', 'Leave scored run');
+  $('#missing-title').textContent = 'Scored run unavailable';
 }
 setMute(muted);
 try {
@@ -1584,7 +1825,8 @@ window.__bb = {
   get hud() { return { next: $('#next-line').textContent, bag: $('#bag-line').textContent, escort: $('#escort-who').textContent, pass: $('#pass').hidden ? '' : $('#pass').textContent.trim(), coach: !$('#coach').hidden, help: $('#help').open, carrier: bag?.carrier?.card.ticker ?? null, me: me?.card.ticker }; },
   get orders() { return units.filter((u) => u.side === 0).map((u) => ({ i: u.i, t: u.card.ticker, order: u.order.kind, anchor: u.order.kind === 'escort' && u !== me ? escortAnchor(u)?.card.ticker : null })); },
   sites: SITES, sees: (a, b) => sees(new THREE.Vector3(a[0], 0, a[1]), new THREE.Vector3(b[0], 0, b[1])),
-  qa: new URLSearchParams(location.search).has('qa') ? {
+  // no test helpers in a scored run
+  qa: new URLSearchParams(location.search).has('qa') && !contest ? {
     teleport(side, i, x, z) { const u = units.find((v) => v.side === side && v.i === i); u.pos.set(x, 0, z); collide(u.pos); u.path = []; },
     hp(side, i, v) { const u = units.find((w) => w.side === side && w.i === i); if (v <= 0) eliminate(u, units.find((w) => w.side !== side && w.alive)); else u.hp = v; },
     freezeBots(on = true, side = 1) { for (const u of units) if (u.side === side) u.role = { ...u.role, speed: on ? 0 : arenaRole(u.card.role).speed, range: on ? 0 : arenaRole(u.card.role).range }; },

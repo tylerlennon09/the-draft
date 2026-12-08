@@ -164,5 +164,7 @@ export function createBoardService({ dataDir, frozen = null, http = makeHttp(), 
     start() { if (!enabled || s.timer) return; const due = s.good ? Math.max(0, Date.parse(s.good.fetchedAt) + cfg.intervalMs - now()) : 0; s.timer = setTimeout(async () => { await refresh(); schedule(); }, due); s.timer.unref?.(); },
     stop() { clearTimeout(s.timer); s.timer = null; },
     artDir,
+    // custom coins (src/custom.js) store their art the same way: allowlisted host, magic bytes, sha256 name
+    storeArt,
   };
 }

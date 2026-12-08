@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#181b19">
+<meta name="theme-color" content="#f6f4ee">
 <title>Bag Breach · Draft Night</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
@@ -20,10 +20,8 @@
     <div class="bb-clock" id="clock" role="timer" aria-live="off">1:30</div>
     <div class="bb-score" id="score" aria-label="Score">You <b>0</b><i>–</i><b>0</b> Bot 1</div>
     <div class="bb-tools">
-      <button class="chip-btn icon" id="cam-toggle" type="button" title="Camera (K)">Cam: Close</button>
       <button class="chip-btn icon" id="view-toggle" type="button" title="Squad view (V)" aria-pressed="false">Map</button>
-      <button class="chip-btn icon" id="mute" type="button" title="Sound (M)" aria-pressed="false">Sound on</button>
-      <button class="chip-btn icon" id="help-open" type="button" title="Controls (H)">?</button>
+      <button class="chip-btn icon bb-pause-btn" id="pause-open" type="button" title="Pause (Esc)" aria-label="Pause"><i aria-hidden="true"></i><span>Pause</span></button>
     </div>
   </header>
 
@@ -34,22 +32,29 @@
   </div>
   <ol class="bb-feed" id="feed" aria-label="Round events"></ol>
   <ol class="bb-coach" id="coach" aria-label="First round" hidden></ol>
+  <p class="bb-learn" id="learn-attack" hidden></p>
   <div class="bb-hurt" id="hurt" aria-hidden="true"></div>
   <div class="bb-crosshair" id="crosshair" aria-hidden="true"></div>
   <div class="bb-incoming" id="incoming" aria-hidden="true"></div>
 
   <canvas class="bb-mini" id="mini" width="240" height="170" aria-label="Minimap"></canvas>
   <div class="bb-labels" id="labels" aria-hidden="true"></div>
+  <div class="bb-ko" id="ko" aria-live="polite" hidden><small id="ko-kicker">Takedown</small><b id="ko-text"></b></div>
 
   <section class="bb-dock" aria-label="Your squad">
     <div class="bb-me" id="me"></div>
     <div class="bb-roster" id="roster" role="toolbar" aria-label="Switch coin (1–5)"></div>
-    <div class="bb-orders" role="toolbar" aria-label="Orders for the other four">
+    <div class="bb-actions" role="group" aria-label="Your attacks">
+      <button class="chip-btn bb-attack" id="attack" type="button" title="Attack: click on the arena or press Space. Aim with the mouse."><span class="cd" aria-hidden="true"></span><span><b>Attack</b><small>Click · <kbd>Space</kbd></small></span></button>
       <button class="chip-btn bb-candle" id="candle" type="button" disabled>Candle</button>
+      <span class="bb-why" id="attack-why" role="status" aria-live="polite"></span>
+    </div>
+    <div class="bb-orders" role="toolbar" aria-label="Orders for the other four">
+      <button class="chip-btn bb-regroup" id="regroup" type="button" title="Squad regroups on you, or on the bag carrier (C)">Regroup <kbd>C</kbd></button>
       <button class="chip-btn" id="orders-toggle" type="button" aria-expanded="false" title="Orders for the other four (O)">Orders <kbd>O</kbd></button>
       <button class="chip-btn order" data-order="move" type="button" title="Send the two nearest teammates to your aim point (Z) · Shift+Z sends all four">Move <kbd>Z</kbd></button>
       <button class="chip-btn order" data-order="hold" type="button" title="Hold where they are (X)">Hold <kbd>X</kbd></button>
-      <button class="chip-btn order" data-order="escort" type="button" title="Follow the bag carrier (C)">Escort <span id="escort-who"></span> <kbd>C</kbd></button>
+      <button class="chip-btn order" data-order="escort" type="button" title="Follow the bag carrier (C)">Escort <span id="escort-who"></span></button>
       <button class="chip-btn bag-btn" id="pass" type="button" hidden>Pass bag <kbd>F</kbd></button>
       <button class="chip-btn" id="drop" type="button" title="Drop the bag (G)" hidden>Drop bag <kbd>G</kbd></button>
     </div>
@@ -58,7 +63,7 @@
   <div class="bb-touch" id="touch" hidden>
     <div class="bb-stick" id="stick"><i id="stick-knob"></i></div>
     <button class="bb-act" id="act" type="button">Plant</button>
-    <button class="bb-fire" id="fire" type="button">Fire</button>
+    <button class="bb-fire" id="fire" type="button"><span class="cd" aria-hidden="true"></span><b>Attack</b></button>
   </div>
 
   <div class="bb-confirm" id="move-confirm" role="group" aria-label="Confirm Move" hidden>
@@ -77,18 +82,19 @@
   <div class="help-grid">
     <div><h3>Desktop</h3><ul>
       <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move your coin</li>
-      <li>Mouse aims · <b>click</b> or <kbd>Space</kbd> fires (aim assist picks the enemy nearest your aim)</li>
+      <li><b>Attack</b>: <b>click</b> the arena or press <kbd>Space</kbd>. The mouse aims; the red ring shows who it will hit</li>
       <li><kbd>E</kbd> hold to plant, defuse or pick up the bag · <kbd>F</kbd> pass it to the nearest teammate (or take it from them) · <kbd>G</kbd> drop it</li>
       <li><kbd>Q</kbd> red candle: your coin's tier attack (Wick, Flush or Red Sweep) at the enemy nearest your aim</li>
-      <li><kbd>1</kbd>–<kbd>5</kbd> switch coin · <kbd>Z</kbd> or right-click: send the two nearest teammates there (hold <kbd>Shift</kbd> for all four) · <kbd>X</kbd> hold · <kbd>C</kbd> escort the bag carrier</li>
+      <li><kbd>1</kbd>–<kbd>5</kbd> switch coin. If you carry the bag and the new coin is within 4.5 m in sight, the bag goes with you; farther away, the carrier brings it</li>
+      <li><kbd>C</kbd> <b>Regroup</b>: the other four follow you (or the bag carrier) · <kbd>Z</kbd> or right-click: send the two nearest there (<kbd>Shift</kbd> for all four) · <kbd>X</kbd> hold</li>
       <li><kbd>O</kbd> show or hide the order buttons (the keys always work)</li>
-      <li><kbd>V</kbd> squad view · <kbd>K</kbd> camera: Close, High or 1st person (preview: click to look with the mouse, Esc frees it) · <kbd>M</kbd> sound · <kbd>Esc</kbd> menu</li></ul></div>
+      <li><kbd>Esc</kbd> or <b>Pause</b>: stops the round, with settings and controls · <kbd>V</kbd> squad view · <kbd>K</kbd> camera · <kbd>M</kbd> sound</li></ul></div>
     <div><h3>Touch</h3><ul>
-      <li>Left thumbstick moves · <b>Fire</b> shoots the nearest enemy in sight</li>
+      <li>Left thumbstick moves · <b>Attack</b> hits the nearest enemy in sight (the red ring shows who)</li>
       <li><b>Candle</b> fires your coin's tier attack at the nearest enemy in sight</li>
       <li>The big action button plants, defuses or picks up when it lights</li>
-      <li>Tap a coin in the roster to switch · <b>Pass bag</b> hands it to the nearest teammate, or takes it from them</li>
-      <li><b>Orders</b> shows Move, Hold and Escort · <b>Move</b>, then tap the field or minimap to place the marks · <b>Send 2</b> sends the two nearest, <b>All 4</b> sends everyone, <b>Cancel</b> keeps the old orders</li></ul></div>
+      <li>Tap a coin in the roster to switch (the bag goes with you within 4.5 m) · <b>Pass bag</b> hands it to the nearest teammate, or takes it from them</li>
+      <li><b>Regroup</b> pulls the other four to you · <b>Pause</b> stops the round · <b>Orders</b> shows Move, Hold and Escort · <b>Move</b>, then tap the field or minimap to place the marks · <b>Send 2</b> sends the two nearest, <b>All 4</b> sends everyone, <b>Cancel</b> keeps the old orders</li></ul></div>
   </div>
   <p class="muted">The coin with the white arrow overhead is yours; the one wearing the bag has a gold ring. Painted arrows lead from the attack spawn to Site A (gold, water tower) and Site B (green, radio mast). Attackers plant the bag at Site A or B. Defenders stop the plant or hold Defuse on a planted bag. Eliminated coins sit out the round.</p>
   <div class="dialog-actions"><button class="btn primary" type="button" data-close>Got it</button></div>
@@ -101,12 +107,43 @@
   <div class="dialog-actions"><button class="btn" type="button" data-close>Keep playing</button><button class="btn primary" type="button" id="leave-go">Leave round</button></div>
 </dialog>
 
+<dialog class="bb-dialog bb-pause" id="pause" aria-labelledby="pause-title">
+  <h2 id="pause-title">Paused</h2>
+  <p class="muted" id="pause-sub">The round clock is stopped.</p>
+  <div class="pause-grid">
+    <section aria-labelledby="pause-coin-title"><h3 id="pause-coin-title">Current coin</h3><div class="pause-coin" id="pause-coin"></div></section>
+    <section aria-labelledby="pause-set-title"><h3 id="pause-set-title">Settings</h3>
+      <label class="switch"><input type="checkbox" id="set-sound"> <span>Sound</span></label>
+      <label class="switch"><input type="checkbox" id="set-fx"> <span>Reduced effects</span></label>
+      <div class="seg" role="group" aria-label="Camera" id="set-cam"></div>
+    </section>
+  </div>
+  <div class="dialog-actions pause-actions">
+    <button class="btn" type="button" id="pause-controls">Controls</button>
+    <button class="btn" type="button" id="pause-history">Match history</button>
+    <button class="btn" type="button" id="pause-leave">Back to Starting Five</button>
+    <button class="btn primary" type="button" id="pause-resume">Resume</button>
+  </div>
+</dialog>
+
+<dialog class="bb-dialog bb-history" id="history" aria-labelledby="history-title">
+  <button class="close-x" type="button" data-close aria-label="Close">×</button>
+  <h2 id="history-title">Match history</h2>
+  <p class="muted">Your last matches on this browser. Nothing here is sent anywhere.</p>
+  <ol class="history-list" id="history-list"></ol>
+  <div class="dialog-actions"><button class="btn" type="button" id="history-clear">Clear history</button><button class="btn primary" type="button" data-close>Close</button></div>
+</dialog>
+
 <dialog class="bb-dialog bb-result" id="result" aria-labelledby="result-title">
   <p class="kicker" id="result-kicker"></p>
   <h2 id="result-title"></h2>
+  <p class="result-score" id="result-score"></p>
   <p class="result-why" id="result-why"></p>
+  <div class="result-mvp" id="result-mvp" hidden></div>
   <p class="result-play" id="result-play"></p>
+  <table class="result-table" id="result-table" hidden><thead><tr><th scope="col">Your five</th><th scope="col">Takedowns</th><th scope="col">Damage</th><th scope="col">Bag</th></tr></thead><tbody></tbody></table>
   <ol class="result-rounds" id="result-rounds"></ol>
+  <div class="result-contest" id="result-contest" hidden></div>
   <div class="dialog-actions" id="result-actions"></div>
 </dialog>
 

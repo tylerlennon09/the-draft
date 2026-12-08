@@ -145,3 +145,72 @@ Outage: with `BOARD_LIVE=0`, `/healthz` says fallback and rooms get the saved bo
   and nearby crates fill the frame.
 
 Recommendation: keep close as the default, with high and first-person as options.
+
+## Player feedback pass and the 24-hour challenge
+
+These changes follow docs/BAG_BREACH_PLAYER_FEEDBACK.md. The leaderboard has its own write-up:
+docs/BAG_BREACH_LEADERBOARD.md.
+
+### What changed
+
+- **Attack is a visible control.**
+  - An Attack button with a cooldown ring sits in the dock, and on touch the fire button is labelled Attack.
+  - Until your first hit, a one-time prompt points at Attack.
+  - When an attack doesn't land, a short line says why: a wall, cover, out of range, or "Can't attack while planting".
+  - Arcade feedback: a squash on hit, a takedown banner, and feed credit "You took out $X with $Y".
+- **Orders.**
+  - Regroup (C) pulls the squad onto you, or onto the bag carrier.
+  - Move on touch keeps its preview and confirm step.
+- **Bag on switch** (`bagOnSwitch`):
+  - within 4.5 m with a clear line, the bag hands over;
+  - farther away, the carrier brings it to you;
+  - an eliminated carrier or an enemy carrier doesn't transfer.
+- **Pause menu** (P or Esc).
+  - The round clock, objective timers and bots all stop. The sim uses a fixed 60 Hz step with no catch-up after a pause.
+  - The menu shows the current coin.
+  - Settings: sound, reduced effects, camera.
+  - Buttons: Controls, Match history, Leave.
+- **Recap.**
+  - Final score and a coin of the match, with its art and a reason: "secured the bag", "shut the door" or "led the squad".
+  - A per-coin table of takedowns, damage and bag work, plus your own line.
+  - The round list.
+  - Local match history: the last 20, kept in this browser, never duplicated by a reopened result or a rematch.
+  - Easter egg: tap the coin of the match five times.
+- **Home.**
+  - The arena is a full-bleed backdrop behind a light panel with one large Play button. Friend draft, Resume and
+    "Add a coin by CA" sit below it.
+  - Play shows a short five-slot transition you can skip. On reduced motion it fades instead. Room creation never
+    waits for it.
+- **Daylight palette** across Home, draft, Starting Five, the arena HUD, pause, recap, history and the leaderboard.
+  - Warm whites, clean mint, and dark type.
+  - Strong colour only for Play, Attack and the red candles.
+- **Brighter arena.**
+  - Light sky, fog, ground and walls.
+  - Allies stay green, enemies orange, and crimson stays reserved for candles. The minimap was recoloured to match.
+- **Add a coin by CA.**
+  - The player pastes a Solana mint. The server looks it up on DEX Screener and shows a review card. The card
+    shows the market cap, never FDV; a missing cap shows as unknown.
+  - The host adds the coin. Up to 2 coins per draft, each replacing one of the lowest-cap board coins.
+  - The board for that room freezes before pick 1, and both seats see it. The global board never changes.
+  - EVM and malformed addresses are refused before any request is made.
+- **Home replay footage** was re-recorded in the bright arena.
+  - It is a scripted run in the real engine: the Runner's path along A Long is scripted. The escort AI, the plant
+    and the HUD are live.
+
+### Checks (Chromium via Playwright, desktop 1366×820 and 1280×720, phone emulation 375×760)
+
+| Check | Result |
+|---|---|
+| Attack prompt | Placed over the Attack button; clears on the first hit. |
+| Pause mid-round | Clock 88.85 → 88.85 over 1.5 s paused, then counts down again after Resume. |
+| Bag switch, ally 2 m away | Bag handed over: "$GORF handed the bag to $PINU". |
+| Bag switch, ally 14 m away | "$PINU is bringing you the bag · 14 m away". Blocked line and eliminated carrier are covered by unit tests. |
+| Full solo match | 2–0 → recap with coin of the match and table; exactly one history entry. |
+| Scored run | Real play, no QA helpers in scored mode. Server-scored loss, 30 points; provisional rank #1 shown in the recap. |
+| Organizer flow | Seed → simulated closeout → three flagged runs cleared or excluded → confirm → test addresses → unit switched to SOL for 2nd → test signature recorded. The same signature again is a no-op; a different one gets 409. |
+| CA, EVM address | Refused with an explanation; no DEX Screener request. |
+| CA, real mint | Found on DEX Screener with its market cap. The solo draft board kept 16 cards, with the coin badged "Added by CA". |
+| CA, shared draft | Covered by unit tests: both seats see the same board, the coin can't be added after the draft starts, and only the host can add. Not clicked through in a browser. |
+| Leaderboard on a 375 px phone | No horizontal overflow. |
+
+**Real phones:** none available. Every touch result is Chromium device emulation.

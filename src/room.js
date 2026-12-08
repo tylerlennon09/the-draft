@@ -4,6 +4,7 @@ import { freezePool, LOCATIONS, STANCES } from './pool.js';
 import { canDraftTier, TOP_TIER_LIMIT } from '../public/tiers.js';
 import { newMatch, resolveExchange, finalize } from './match.js';
 import { BOT, botPick, botMove } from './bot.js';
+import { CUSTOM_LIMIT } from './custom.js';
 export { power } from './match.js';
 
 // ---- Preview defaults (recorded in docs/AI_HANDOFF.md) ----
@@ -29,26 +30,26 @@ const err = (s, c, m) => { throw new GameError(s, c, m); };
 const tok = (n = 12) => randomBytes(n).toString('base64url');
 const cleanName = (n, fallback) => (String(n ?? '').replace(/[^\p{L}\p{N} _.\-!]/gu, '').trim().slice(0, 18) || fallback);
 
-export function createRoom({ name, now }) {
+export function createRoom({ name, now, custom = [] }) {
   const id = tok(6).replace(/[-_]/g, 'x');
   const room = {
     id, invite: tok(9), createdAt: now, expiresAt: now + PREVIEW.roomTtlMs,
     status: 'lobby',
     seats: [{ token: tok(), name: cleanName(name, 'Host') }, null],
     pool: null, picks: [], deadline: null, startsAt: null, lastPickAt: null,
-    match: null, entered: [false, false], version: 1,
+    match: null, entered: [false, false], version: 1, custom: custom.slice(0, CUSTOM_LIMIT),
   };
   return { room, token: room.seats[0].token };
 }
 
 /** Solo practice: the human takes seat one, Bot 1 fills seat two, and the draft starts immediately. Same pool, snake, and match rules. */
-export function createSoloRoom({ name, now }) {
-  const { room, token } = createRoom({ name: name || 'Player', now });
+export function createSoloRoom({ name, now, custom = [] }) {
+  const { room, token } = createRoom({ name: name || 'Player', now, custom });
   room.solo = true;
   room.seats[0].name = cleanName(name, 'Player');
   room.seats[1] = { token: tok(), name: BOT.name, bot: true };
   room.status = 'drafting';
-  room.pool = freezePool(room.id, now);
+  room.pool = freezePool(room.id, now, undefined, room.custom);
   room.startsAt = now + draftRules(room).introMs;
   room.deadline = room.startsAt + draftRules(room).clockMs;
   room.entered[1] = true;
@@ -101,13 +102,29 @@ export function joinRoom(room, { invite, name, token, now }) {
   if (room.seats[1]) err(409, 'room_full', 'This Draft Night already has two players. Seats are locked.');
   if (now > room.expiresAt) err(410, 'expired', 'This room has expired. Ask the host for a new invite.');
   room.seats[1] = { token: tok(), name: cleanName(name, 'Challenger') };
-  // Draft starts now: freeze one pool + stat snapshot for the whole room.
+  // Draft starts now: freeze one pool + stat snapshot for the whole room, custom coins included.
   room.status = 'drafting';
-  room.pool = freezePool(room.id, now);
+  room.pool = freezePool(room.id, now, undefined, room.custom ?? []);
   room.startsAt = now + draftRules(room).introMs;
   room.deadline = room.startsAt + draftRules(room).clockMs;
   room.version++;
   return { token: room.seats[1].token, seat: 1 };
+}
+
+/** Draft setup in a shared room: the host adds a reviewed coin while the room waits for the second player. */
+export function addCustom(room, { token, coin }) {
+  const side = seatOf(room, token);
+  if (side !== 0) err(403, 'host_only', 'Only the host can change the draft setup.');
+  if (room.status !== 'lobby') err(409, 'draft_started', 'The draft has started. Coins can only be added before the first pick.');
+  room.custom ??= [];
+  if (room.custom.some((c) => c.mint === coin.mint)) err(409, 'duplicate', `${coin.ticker} is already in this draft.`);
+  if (room.custom.length >= CUSTOM_LIMIT) err(409, 'custom_full', `A draft can add ${CUSTOM_LIMIT} coins by CA.`);
+  room.custom.push(coin); room.version++;
+}
+export function removeCustom(room, { token, mint }) {
+  if (seatOf(room, token) !== 0) err(403, 'host_only', 'Only the host can change the draft setup.');
+  if (room.status !== 'lobby') err(409, 'draft_started', 'The draft has started.');
+  room.custom = (room.custom ?? []).filter((c) => c.mint !== mint); room.version++;
 }
 
 export const onClock = (room) => (room.status === 'drafting' ? PREVIEW.order[room.picks.length] : null);
@@ -226,6 +243,7 @@ export function view(room, token, now) {
     pool: room.pool, picks: room.picks, onClock: onClock(room),
     startsAt: room.startsAt, deadline: room.deadline, lastPickAt: room.lastPickAt,
     preview: draftRules(room), entered: room.entered,
+    custom: (room.custom ?? []).map(({ mint, ticker, name, capText, art }) => ({ mint, ticker, name, capText, art })),
     lineups: room.pool ? [lineup(room, 0), lineup(room, 1)] : null,
     match, locations: LOCATIONS, stances: STANCES,
   };

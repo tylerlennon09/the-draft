@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#f6f4ee">
+<title>Organizer review · Bag Breach challenge</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/leaderboard.css">
+</head>
+<body class="lb">
+<header class="lb-nav">
+  <a class="home-brand" href="/"><span aria-hidden="true"></span>Draft Night</a>
+  <nav aria-label="Main navigation"><a href="/leaderboard.html">Public leaderboard</a></nav>
+</header>
+<main class="lb-wrap">
+  <section aria-labelledby="ad-title">
+    <p class="kicker">Organizer</p>
+    <h1 id="ad-title" class="lb-title">Winner review and payout ledger</h1>
+    <form class="ad-key" id="f-key">
+      <label for="key">Organizer key<input id="key" type="password" autocomplete="off" required></label>
+      <button class="btn primary" type="submit">Open</button>
+    </form>
+    <p class="muted">The key stays in this tab only. Organizer routes are off on any server without <span class="mono">CONTEST_ADMIN_KEY</span>.</p>
+    <p class="lb-msg" id="msg" role="status" aria-live="polite"></p>
+  </section>
+  <div id="ad" hidden>
+    <p class="lb-sim" id="ad-sim"></p>
+    <section aria-labelledby="st-title">
+      <h2 id="st-title">Event <small id="st-line"></small></h2>
+      <div class="ad-tools" id="preview-tools" hidden>
+        <button class="btn" type="button" data-act="seed">Seed test entrants</button>
+        <button class="btn" type="button" data-act="closeout">Simulate closeout (freeze now)</button>
+        <button class="btn" type="button" data-act="reset">Reset preview event</button>
+      </div>
+      <div class="ad-tools" style="margin-top:8px">
+        <button class="btn primary" type="button" data-act="confirm" id="confirm">Confirm winners</button>
+      </div>
+    </section>
+    <section aria-labelledby="board-title">
+      <h2 id="board-title">Standings <small id="board-note"></small></h2>
+      <div class="lb-table-wrap"><table class="lb-table ad-table"><thead><tr><th>#</th><th>Player</th><th>Wins</th><th>Points</th><th>Best</th><th>Runs</th><th>Review</th></tr></thead><tbody id="board"></tbody></table></div>
+    </section>
+    <section aria-labelledby="runs-title">
+      <h2 id="runs-title">Runs to review <small id="runs-note"></small></h2>
+      <div class="lb-table-wrap"><table class="lb-table ad-table"><thead><tr><th>Run</th><th>Player</th><th>State</th><th>Win</th><th>Points</th><th>Flags</th><th>Action</th></tr></thead><tbody id="runs"></tbody></table></div>
+      <label style="margin-top:8px"><span><input type="checkbox" id="show-all"> Show every run, not only flagged ones</span></label>
+    </section>
+    <section aria-labelledby="ledger-title">
+      <h2 id="ledger-title">Payout ledger <small id="ledger-note"></small></h2>
+      <div class="lb-table-wrap"><table class="lb-table ad-table ad-ledger"><thead><tr><th>Place</th><th>Winner</th><th>Prize</th><th>Address</th><th>Status</th><th>Signature</th><th>Action</th></tr></thead><tbody id="ledger"></tbody></table></div>
+      <p class="muted">Payouts are sent by hand from organizer-held tokens, outside this page. Record each one with its transaction signature. Recording the same signature again changes nothing; a different signature for a sent place is refused.</p>
+    </section>
+  </div>
+</main>
+<script type="module" src="/contest-admin.js"></script>
+</body>
+</html>

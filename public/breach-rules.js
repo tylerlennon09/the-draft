@@ -96,3 +96,49 @@ export function nextRound(m) {
     : `Coins standing are tied at ${kept[0]}, so round 1's winner chooses`;
   return { n, attack, deciding: true, explain: `Deciding round · ${reason}, so ${attack === 0 ? 'you attack' : 'Bot 1 attacks and you defend'}. ${TIMING.decidingPreplant} seconds to plant.` };
 }
+
+// ---------------- simulation clock ----------------
+/**
+ * Fixed 60 Hz simulation steps from real frame time. While paused nothing accumulates, so bots, hazards,
+ * cooldowns, plant/defuse progress and the round clock all stop together, and resuming never jumps ahead.
+ * frame() returns how many fixed steps to run this frame (at most 8; a long stall drops the rest).
+ */
+export const SIM_STEP = 1 / 60;
+export function simClock() {
+  return {
+    t: 0, acc: 0, paused: false,
+    frame(dtReal, scale = 1) {
+      if (this.paused) { this.acc = 0; return 0; }
+      this.acc += Math.min(.1, Math.max(0, dtReal)) * scale;
+      let n = 0;
+      while (this.acc >= SIM_STEP - 1e-9 && n < 8) { this.acc -= SIM_STEP; this.t += SIM_STEP; n++; }
+      if (n === 8) this.acc = 0;
+      return n;
+    },
+  };
+}
+
+/** Small seeded generator (FNV-1a hash into mulberry32): the same seed gives the same Bot 1 choices and rolls. */
+export function seededRng(seed) {
+  let h = 2166136261; for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  let a = h || 1;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// ---------------- the bag when you switch coins ----------------
+/**
+ * Range and sight rule for handing the bag across a deliberate switch. It is the same rule as a pass: the new
+ * coin must be within 4.5 m of the carrier with no tall wall between them. Out of reach, the carrier walks the
+ * bag over instead (and the HUD offers Take bag once it is close), so a switch never moves the bag across the
+ * map or through a wall.
+ */
+export const BAG_HANDOFF_RANGE = 4.5;
+/**
+ * What happens to the bag on a deliberate switch to `next`.
+ * s: { state: 'carried'|'dropped'|'planted', carrierSide, carrierAlive, nextIsCarrier, nextAlive, dist, sight }
+ * Returns 'none' (bag stays where it is), 'transfer' (straight to the new coin) or 'bring' (the carrier walks it over).
+ */
+export function bagOnSwitch(s) {
+  if (s.state !== 'carried' || s.carrierSide !== 0 || !s.carrierAlive || !s.nextAlive || s.nextIsCarrier) return 'none';
+  return s.dist <= BAG_HANDOFF_RANGE && s.sight ? 'transfer' : 'bring';
+}

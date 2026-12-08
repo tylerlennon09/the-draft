@@ -123,10 +123,10 @@ let boardSource = () => FROZEN_BOARD;
 /** Where new drafts get their board: the server points this at the live board service. */
 export function useBoardSource(fn) { boardSource = fn ?? (() => FROZEN_BOARD); }
 
-export function freezePool(roomId, at, source = boardSource()) {
+export function freezePool(roomId, at, source = boardSource(), custom = []) {
   const tag = roomId.slice(0, 4).toUpperCase();
   const src = source && Object.hasOwn(source, 'board') ? source : { board: source, status: 'fallback' };
-  const board = src.board;
+  const board = withCustom(src.board, custom);
   if (board) {
     const live = board.mode === 'live';
     return deepFreeze({
@@ -134,6 +134,7 @@ export function freezePool(roomId, at, source = boardSource()) {
       updatedAt: live ? board.fetchedAt : null, pricesFrom: board.pricesFrom, pricesTo: board.pricesTo,
       note: live ? board.note : `Saved board from ${String(board.pricesFrom ?? '').slice(0, 10)}. The live board is unavailable, so these caps are not current.`,
       capMetric: board.capMetric ?? 'DEX Screener market cap at export',
+      custom: board.custom ?? [],
       cards: frozenCards(BASE_POOL, board, live ? 'pump-live' : 'pump-frozen').map((c, i) => ({
         ...c,
         edition: `DN-${tag}-P${String(i + 1).padStart(2, '0')}`,
@@ -151,6 +152,20 @@ export function freezePool(roomId, at, source = boardSource()) {
       editionLabel: `Draft Night Preview · Ed. ${String(i + 1).padStart(2, '0')}/16`,
     })),
   });
+}
+
+/**
+ * A room's board with its custom coins (added by CA in draft setup). They replace the lowest-cap board coins so the
+ * board stays at 16; a coin already on the board is not added twice. Ranks, tiers and roles then follow the usual
+ * policy (frozenCards): by cap, and a coin with an unknown cap ranks last and plays as Wick.
+ */
+export function withCustom(board, custom = []) {
+  if (!board || !custom?.length) return board;
+  const capOf = (c) => (c.marketCapUsd == null ? -1 : Number(c.marketCapUsd));
+  const extra = custom.filter((c, i, all) => !board.cards.some((b) => b.mint === c.mint) && all.findIndex((x) => x.mint === c.mint) === i).slice(0, 2);
+  if (!extra.length) return board;
+  const keep = [...board.cards].sort((a, b) => capOf(b) - capOf(a)).slice(0, 16 - extra.length);
+  return { ...board, cards: [...keep, ...extra], custom: extra.map((c) => ({ mint: c.mint, ticker: c.ticker, capText: c.capText })) };
 }
 
 function deepFreeze(o) { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const v of Object.values(o)) deepFreeze(v); } return o; }

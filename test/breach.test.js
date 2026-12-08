@@ -146,3 +146,41 @@ test('Bot 1 drafts a mixed squad: no arena role three times, and at least three 
     assert.ok(counts.length >= 3, `seed ${seed}: ${roles}`);
   }
 });
+
+import { simClock, SIM_STEP, seededRng, bagOnSwitch, BAG_HANDOFF_RANGE } from '../public/breach-rules.js';
+
+test('pause stops every timer together and resumes without a jump', () => {
+  const clk = simClock(), r = newRound({ n: 1, attack: 0 });
+  const run = (secs, fps = 60) => { for (let k = 0; k < secs * fps; k++) { const n = clk.frame(1 / fps); for (let i = 0; i < n; i++) stepRound(r, SIM_STEP, { alive: [5, 5], planting: r.phase === 'live' ? 'A' : null, plantRate: .2 }); } };
+  run(4); const t = clk.t, clock = r.clock, plant = r.plant;
+  assert.ok(r.phase === 'live' && plant > 0);
+  clk.paused = true; run(30); // half a minute in the pause menu
+  assert.equal(clk.t, t); assert.equal(r.clock, clock); assert.equal(r.plant, plant);
+  clk.paused = false;
+  // the first frame back is a normal frame even if the browser reports a long gap
+  const n = clk.frame(12); assert.ok(n <= 6, `ran ${n} steps after resume`);
+  run(1); assert.ok(r.clock < clock && r.clock > clock - 1.2);
+});
+
+test('fixed steps: the same real time gives the same sim time at 30, 60 or 144 fps', () => {
+  for (const fps of [30, 60, 144]) { const c = simClock(); let steps = 0; for (let k = 0; k < fps * 3; k++) steps += c.frame(1 / fps); assert.ok(Math.abs(steps - 180) <= 1, `${fps} fps -> ${steps}`); }
+});
+
+test('the seeded generator repeats per seed', () => {
+  const a = seededRng('pve:1'), b = seededRng('pve:1'), c = seededRng('pve:2');
+  const xs = [a(), a(), a()]; assert.deepEqual(xs, [b(), b(), b()]); assert.notDeepEqual(xs, [c(), c(), c()]);
+  assert.ok(xs.every((x) => x >= 0 && x < 1));
+});
+
+test('bag on a deliberate switch: close hands it over, far or blocked walks it over, planted/dropped/enemy stay put', () => {
+  const base = { state: 'carried', carrierSide: 0, carrierAlive: true, nextIsCarrier: false, nextAlive: true, dist: 2, sight: true };
+  assert.equal(bagOnSwitch(base), 'transfer', 'close');
+  assert.equal(bagOnSwitch({ ...base, dist: BAG_HANDOFF_RANGE }), 'transfer', 'at the edge of reach');
+  assert.equal(bagOnSwitch({ ...base, dist: 12 }), 'bring', 'distant');
+  assert.equal(bagOnSwitch({ ...base, sight: false }), 'bring', 'a wall between them');
+  assert.equal(bagOnSwitch({ ...base, state: 'planted' }), 'none', 'planted stays planted');
+  assert.equal(bagOnSwitch({ ...base, state: 'dropped' }), 'none', 'dropped stays where it fell');
+  assert.equal(bagOnSwitch({ ...base, carrierAlive: false }), 'none', 'eliminated carrier: recover it');
+  assert.equal(bagOnSwitch({ ...base, carrierSide: 1 }), 'none', 'enemy carrier');
+  assert.equal(bagOnSwitch({ ...base, nextIsCarrier: true }), 'none', 'switching to the carrier');
+});
