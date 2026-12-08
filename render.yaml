@@ -1,11 +1,11 @@
-# Render Blueprint for the Draft Night invite-only preview.
+# Render Blueprint for Bag Breach (bagbreach.com).
 # One long-lived Node process: rooms live in memory and sync over Server-Sent Events,
 # so keep this at a single instance (no autoscaling).
 services:
   - type: web
     name: draft-night
     runtime: node
-    plan: free            # free sleeps after ~15 min idle (cold start ~1 min) and has no persistent disk; open rooms reset on restart
+    plan: 0.5c-512mb      # paid ($7/month): always on, no cold starts. No persistent disk: contest data needs external storage; open rooms reset on restart
     region: oregon
     buildCommand: npm install --omit=dev
     startCommand: npm start
