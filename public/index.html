@@ -37,6 +37,22 @@
       <p class="home-play-note" id="home-play-note">With a friend, you draft together. The arena is solo practice for each of you against Bot 1.</p>
       <div id="home-resume" class="home-resume" hidden></div>
     </div>
+    <!-- 24-hour challenge: real practice-event standings from /api/contest (home-challenge.js). Reading only: opening Home never enrolls anyone. -->
+    <aside class="hx-chal-panel" id="home-chal" aria-labelledby="hc-title">
+      <div class="hc-top">
+        <p class="hc-pill">Practice event · no live prizes</p>
+        <h2 id="hc-title">24-hour challenge</h2>
+        <p class="hc-clock" role="timer" aria-live="off"><small id="hc-clock-label">Time left</small><b id="hc-clock">–</b></p>
+      </div>
+      <table class="hc-table" id="hc-table" hidden>
+        <caption class="sr">Top five</caption>
+        <thead><tr><th scope="col">#</th><th scope="col">Player</th><th scope="col">Wins</th><th scope="col">Points</th></tr></thead>
+        <tbody id="hc-board"></tbody>
+      </table>
+      <p class="hc-state" id="hc-state" role="status" aria-live="polite">Loading standings…</p>
+      <p class="hc-me" id="hc-me" hidden></p>
+      <div class="hc-actions"><a class="btn hc-go" id="hc-go" href="/leaderboard.html#me">See the challenge</a><a class="hc-all" href="/leaderboard.html">Full standings</a></div>
+    </aside>
     <ol class="hx-steps" id="replay-steps" aria-label="What happens in the replay">
       <li data-t="0"><b>Carry</b> the bag with your Runner</li>
       <li data-t="2.5"><b>Push</b> A Long with the squad behind you</li>
@@ -161,6 +177,11 @@
   </section>
   <div class="five-actions">
     <p class="muted" id="five-note"></p>
+    <div class="five-auto" id="five-auto" role="status" aria-live="polite" hidden>
+      <p><b id="five-auto-text">Entering Bag Breach in 3</b></p>
+      <div class="five-auto-bar" aria-hidden="true"><i id="five-auto-bar"></i></div>
+      <button class="btn" id="five-stay" type="button">Stay to review lineups</button>
+    </div>
     <div class="row-actions"><button class="btn" id="five-review" type="button">Review draft</button><button class="btn primary big" id="enter" type="button">Enter Bag Breach</button></div>
   </div>
 </section>
@@ -193,5 +214,6 @@
 
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="/app.js"></script>
+<script type="module" src="/home-challenge.js"></script>
 </body>
 </html>

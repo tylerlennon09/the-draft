@@ -282,6 +282,8 @@ function onState(s) {
   S.seenPicks = s.picks.length;
   if (S.selected && s.picks.some((p) => p.cardId === S.selected) && s.status === 'drafting') S.selected = null;
   render();
+  // the live moment the last pick locks (not a reload of a finished room, not a repeat update): count in to the arena
+  if (prev && prev.status !== 'complete' && s.status === 'complete') armAutoEnter();
 }
 
 function render() {
@@ -518,13 +520,49 @@ function renderFive() {
     return `<article class="role-card"><h3>${roleChip(sample)}</h3><p class="dt-job"><b>In match</b> ${esc(r.job)}</p><p>${esc(r.trait)}</p>${bars(sample)}<p class="have">Yours: ${a} · Theirs: ${b}</p></article>`;
   }).join('');
   $('#five-sub').textContent = s.solo ? `You vs ${nameOf(1 - s.side)} · both lineups locked` : `${nameOf(0)} vs ${nameOf(1)} · both lineups locked`;
-  $('#enter').textContent = s.solo ? 'Enter Bag Breach' : 'Practice Bag Breach';
+  $('#enter').textContent = S.auto && !S.auto.waiting ? 'Play now' : s.solo ? 'Enter Bag Breach' : 'Practice Bag Breach';
   $('#five-note').textContent = s.solo ? 'You attack first. Sides swap after round 1 with the same lineups.'
     : `You drafted together. The arena is solo practice: your five against Bot 1 playing ${nameOf(1 - s.side)}'s five. Nothing is shared or scored.`;
 }
-$('#five-back').onclick = () => { S.review = true; render(); };
-$('#five-review').onclick = () => { S.review = true; render(); };
-$('#enter').onclick = () => { location.href = `/breach.html?room=${encodeURIComponent(S.roomId)}`; };
+// After the final pick: both Starting Fives for a few seconds, then the arena, with no click needed. It arms once per
+// room per tab (sessionStorage), so a reload, a return from the arena or opening history never counts in again; Stay,
+// Back, Review, Home or leaving the page cancels it. A hidden tab waits and counts in again when it comes back.
+const AUTO_ENTER_MS = 3000;
+const autoKey = () => `dn:auto:${S.roomId}`;
+function enterArena() { cancelAutoEnter(); location.assign(`/breach.html?room=${encodeURIComponent(S.roomId)}`); }
+function armAutoEnter() {
+  if (S.auto || S.s?.status !== 'complete' || $('#v-five').hidden) return;
+  try { if (sessionStorage.getItem(autoKey())) return; sessionStorage.setItem(autoKey(), String(Date.now())); } catch {}
+  runAutoEnter();
+}
+function runAutoEnter() {
+  const ends = Date.now() + AUTO_ENTER_MS, el = $('#five-auto'), bar = $('#five-auto-bar');
+  el.hidden = false; $('#enter').textContent = 'Play now';
+  const step = () => {
+    const left = ends - Date.now();
+    if (left <= 0) {
+      if (document.hidden) { stopAutoTimers(); S.auto = { waiting: true }; $('#five-auto-text').textContent = 'Entering Bag Breach when you come back'; return; }
+      return enterArena();
+    }
+    $('#five-auto-text').textContent = `Entering Bag Breach in ${Math.ceil(left / 1000)}`;
+    bar.style.width = `${Math.min(100, (1 - left / AUTO_ENTER_MS) * 100)}%`;
+  };
+  stopAutoTimers(); S.auto = { iv: setInterval(step, 100) }; step();
+}
+function stopAutoTimers() { if (S.auto?.iv) clearInterval(S.auto.iv); }
+function cancelAutoEnter() {
+  if (!S.auto) return; stopAutoTimers(); S.auto = null;
+  $('#five-auto').hidden = true; $('#five-auto-bar').style.width = '0';
+  if (S.s) $('#enter').textContent = S.s.solo ? 'Enter Bag Breach' : 'Practice Bag Breach';
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.auto?.waiting && !$('#v-five').hidden) runAutoEnter(); });
+addEventListener('pagehide', cancelAutoEnter);
+addEventListener('pageshow', (ev) => { if (ev.persisted) cancelAutoEnter(); });
+$('#five-stay').onclick = () => { cancelAutoEnter(); toast('Staying on Starting Five. Enter when you are ready.'); };
+$('#five-back').onclick = () => { cancelAutoEnter(); S.review = true; render(); };
+$('#five-review').onclick = () => { cancelAutoEnter(); S.review = true; render(); };
+$('#v-five a[href="/"]').addEventListener('click', cancelAutoEnter);
+$('#enter').onclick = enterArena;
 
 window.__dn = S; // read-only QA hook
 boot();
