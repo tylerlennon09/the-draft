@@ -180,6 +180,7 @@ a deploy or restart there wipes `DATA_DIR`. A prized event needs a persistent di
 | `PAYOUT_RPC_URL` | the cluster's public endpoint | optional keyed RPC for payouts |
 | `TOKEN_MINT` | unset (hidden) | the official token mint; shows the CA strip (label, copy button, Solscan and DEX Screener links) on Home and the challenge page |
 | `TOKEN_SYMBOL` | unset | ticker for the CA label, without `$` |
+| `BOARD_HIDE_MINTS` | unset | mints kept off the live draft board and refused by Add a coin by CA (comma separated), e.g. a retired launch |
 | `TOKEN_PUMPFUN` | unset | `1` adds a Pump.fun link to the CA strip |
 | `CONTEST_PREVIEW` | unset | `1`: practice only, test entrants, simulated closeout, test wallets and signatures |
 | `DATA_DIR` | `./data` | where the event and run logs are stored |
@@ -210,3 +211,5 @@ the intended jurisdictions before the event is promoted.
   (read only)" confirms the network, that the key belongs to the wallet, and the finalized balance against what is
   needed. The public rule line says "by hand" until sending is enabled, then "sent automatically".
 - **CA.** Hidden until `TOKEN_MINT` is set; an invalid mint shows nothing.
+- **Payout wording.** The challenge page's last rule and its Prizes paragraph both say "by hand" until this server can
+  send (`PAYOUT_ALLOW_MAINNET=1` with a valid wallet and key), then "sent automatically after organizer approval".
