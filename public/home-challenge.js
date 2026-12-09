@@ -28,9 +28,9 @@ export function clockText(view, now) {
 export function actionFor(view) {
   const me = view.me, live = view.status === 'live';
   if (me?.open && live) return 'Resume your scored run';
-  if (me && live && me.left > 0) return `Play a scored run · ${me.left} left`;
+  if (me && live && me.left > 0) return `Play a scored match vs. Bot 1 · ${me.left} left`;
   if (me) return 'See your standing';
-  if (live) return 'Join the challenge · free';
+  if (live) return 'Play a scored match vs. Bot 1';
   if (view.status === 'upcoming' || view.status === 'unscheduled') return 'See the challenge';
   return 'See final standings';
 }

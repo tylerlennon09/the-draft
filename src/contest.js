@@ -146,7 +146,7 @@ export function finishRun(c, { token, runId, log, report, now, verify = verifyRu
   expireRuns(c, now);
   const { r } = runFor(c, { token, runId });
   if (r.state === 'scored' || r.state === 'flagged') err(409, 'already_scored', 'This run is already scored.');
-  if (r.state !== 'open') err(409, 'run_closed', r.state === 'expired' ? 'This run expired before it finished, so it scored as a loss.' : 'This run was replaced by a newer one and scored as a loss.');
+  if (r.state !== 'open') err(409, 'run_closed', { expired: 'This run expired before it finished, so it scored as a loss.', void: 'This run was not accepted, so it scored as a loss.' }[r.state] ?? 'This run was replaced by a newer one and scored as a loss.');
   if (r.seed !== c.seed || r.rulesVersion !== c.rulesVersion) err(409, 'run_closed', 'This run belongs to an earlier version of the challenge.');
   const elapsedSec = (now - r.issuedAt) / 1000;
   let v;
@@ -167,7 +167,8 @@ export function finishRun(c, { token, runId, log, report, now, verify = verifyRu
   if (twin) flags.push(`Same inputs as run ${twin.id} (entrant ${twin.entrantId}).`);
   r.state = flags.length ? 'flagged' : 'scored';
   r.score = { win: s.win, points: s.points, rounds: s.rounds, flags };
-  if (flags.length) c.review.flags[r.id] = { reason: flags.join(' '), at: now, by: 'auto' };
+  // a copy of an earlier run's inputs (this entrant's or anyone's) counts for nothing unless the organizer restores it
+  if (flags.length) c.review.flags[r.id] = { reason: flags.join(' '), at: now, by: 'auto', ...(twin ? { excluded: true } : {}) };
   return r;
 }
 

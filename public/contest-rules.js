@@ -60,7 +60,7 @@ export const RULE_LINES = [
   'Every entrant gets the same number of scored runs. A run counts the moment it starts: leaving, closing the tab or letting it expire scores it as a loss with 0 points.',
   'Runs must finish before the cutoff. A run still open at the cutoff does not count.',
   'Practice in a normal draft any time. Practice never touches the leaderboard.',
-  'At the cutoff the standings freeze. The organizer reviews flagged results (runs the replay disagreed with, inputs that look scripted, the same inputs on two entries) before confirming the final standings.',
+  'At the cutoff the standings freeze. The organizer reviews flagged results (runs the replay disagreed with, inputs that look scripted, the same inputs on two entries) before confirming the final standings. A run that repeats the inputs of an earlier run counts as 0 wins and 0 points unless the organizer restores it.',
   'One entry per person. An entry is a display name and a token kept in this browser; the organizer may disqualify duplicate or shared entries. Each wallet can collect one award.',
   'To place you need at least one won run. Places nobody qualifies for stay empty.',
   "Prizes are paid in SOL by hand from the organizer's prize wallet after the cutoff, once the final standings are reviewed and confirmed. Each payout is published with its transaction signature.",

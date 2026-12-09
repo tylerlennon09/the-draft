@@ -66,7 +66,7 @@ function paint() {
       <p class="lb-placing">${top ? `Top ${paid} right now: <b>#${m.rank}</b>.` : m.wins ? `Outside the top ${paid} right now.` : 'Win a run to get on the board.'}</p>
       <div class="lb-actions">
         ${open && m.open ? `<a class="btn primary big" href="/breach.html?run=${encodeURIComponent(m.open)}">Resume scored run</a>` : ''}
-        ${open && !m.open && m.left > 0 ? `<button class="btn primary big" type="button" id="start-run">Start scored run ${m.used + 1} of ${v.attempts}</button>` : ''}
+        ${open && !m.open && m.left > 0 ? `<button class="btn primary big" type="button" id="start-run">Play a scored match vs. Bot 1</button><span class="muted">Run ${m.used + 1} of ${v.attempts}</span>` : ''}
         ${open && !m.open && !m.left ? '<p class="muted">All your scored runs are used. Your best results stay on the board.</p>' : ''}
         <a class="btn" href="/">Practice draft</a>
       </div>

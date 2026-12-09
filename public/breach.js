@@ -335,7 +335,25 @@ function saveHistory(mvp) {
     rounds: match.rounds.map((r) => ({ n: r.n, a: r.attack, w: r.winner, why: r.why })), you: { ...A.you } });
   localStorage.setItem('bb:history', JSON.stringify(list.slice(0, 20)));
 }
+/**
+ * Counts down on a result button and then presses it, so the match keeps flowing without a click. The count pauses
+ * while the tab is hidden and stops for good if the result dialog closes or `stopAuto()` is called (Leave run).
+ */
+let autoTimer = 0;
+const AUTO_NEXT_SEC = 5, AUTO_BOARD_SEC = 6;
+function stopAuto() { clearInterval(autoTimer); autoTimer = 0; }
+function autoPress(b, secs, label, show = (n) => { b.textContent = `${label} · ${n}`; }) {
+  stopAuto(); let n = secs;
+  const tick = () => {
+    if (!b.isConnected || !$('#result').open) return stopAuto();
+    if (document.hidden) return;
+    if (n <= 0) { stopAuto(); b.click(); return; }
+    show(n); n--;
+  };
+  tick(); autoTimer = setInterval(tick, 1000);
+}
 function roundOver({ last, next, won }) {
+  stopAuto();
   input.act = false; input.fire = input.mouseFire = false;
   sfx(won ? 'win' : 'lose');
   setPreview(null); moveArmed = false; incoming.length = 0;
@@ -368,8 +386,12 @@ function roundOver({ last, next, won }) {
   const btn = (label, cls, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = `btn ${cls}`; b.textContent = label; b.onclick = fn; actions.append(b); return b; };
   if (next) {
     const p = document.createElement('p'); p.className = 'muted'; p.textContent = next.explain; $('#result-rounds').after(p); p.dataset.temp = '1';
-    btn(contest ? 'Leave run' : 'Back to Lineup', '', () => askLeave(true));
-    btn(next.deciding ? 'Play deciding round' : `Start round ${next.n}`, 'primary', () => { closeDialog($('#result')); act(['next']); }).focus();
+    btn(contest ? 'Leave run' : 'Back to Lineup', '', () => { stopAuto(); go.textContent = startLabel; askLeave(true); });
+    const startLabel = next.deciding ? 'Play deciding round' : `Start round ${next.n}`;
+    const go = btn(startLabel, 'primary', () => { stopAuto(); closeDialog($('#result')); act(['next']); });
+    go.focus();
+    // the next round starts on its own after a short count; the button starts it sooner
+    autoPress(go, AUTO_NEXT_SEC, startLabel);
   } else if (contest) {
     submitRun();
   } else {
@@ -397,9 +419,12 @@ async function submitRun() {
       <p class="rank">Provisional rank <b>#${mine.rank ?? '–'}</b> of ${j.view.entrants} · ${mine.wins} win${mine.wins === 1 ? '' : 's'} · ${mine.points} points · ${mine.left} scored run${mine.left === 1 ? '' : 's'} left</p>
       <p class="sim">${j.run.verified ? 'Checked on the server: it replayed your inputs and got this result.' : 'The server could not confirm this run from its inputs, so an organizer will review it.'}${j.view.preview ? ' Test server · nothing is paid here.' : ''}</p>`;
     contest.left = mine.left;
-    btn('Leaderboard', '', () => { location.href = '/leaderboard.html'; });
-    if (mine.left > 0 && j.view.status === 'live') btn(`Next scored run · ${mine.left} left`, 'primary', () => nextScoredRun()).focus();
-    else btn('Back to Home', 'primary', () => { location.href = '/'; }).focus();
+    // the run is in: head to the leaderboard on a short count, unless the player picks something first
+    const board = btn('Leaderboard', 'primary', () => { stopAuto(); location.href = '/leaderboard.html'; });
+    if (mine.left > 0 && j.view.status === 'live') btn(`Next scored run · ${mine.left} left`, '', () => { stopAuto(); nextScoredRun(); });
+    else btn('Back to Home', '', () => { stopAuto(); location.href = '/'; });
+    board.focus();
+    autoPress(board, AUTO_BOARD_SEC, 'Leaderboard', (n) => { board.textContent = `Leaderboard in ${n}`; });
   } catch (e) {
     box.classList.add('bad'); box.innerHTML = `<p><b>${esc(e.message)}</b></p><p class="sim">${e.code === 'run_closed' || e.code === 'already_scored' ? 'Nothing more to send for this run.' : 'Try again. If it never goes through, the run expires and counts as a loss.'}</p>`;
     if (e.code !== 'run_closed' && e.code !== 'already_scored') btn('Try again', 'primary', () => submitRun());
