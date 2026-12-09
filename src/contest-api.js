@@ -16,7 +16,13 @@ export function contestApi({ dataDir, frozenBoard, now, env = process.env, rpc }
   const preview = env.CONTEST_PREVIEW === '1';
   const cfg = C.contestConfig(env, now());
   let c = null;
-  if (existsSync(file)) { try { const saved = JSON.parse(readFileSync(file, 'utf8')); if (saved?.id === cfg.id && saved.rulesVersion === cfg.rulesVersion) c = saved; } catch {} }
+  if (existsSync(file)) {
+    let saved = null; try { saved = JSON.parse(readFileSync(file, 'utf8')); } catch {}
+    if (saved?.id === cfg.id && saved.rulesVersion === cfg.rulesVersion) c = saved;
+    // a saved event that does not match the settings (CONTEST_START or the rules changed) is never overwritten: it is
+    // kept beside, with its entries, runs and payout ledger, before a new event is started
+    else if (saved?.entrants?.length || saved?.payouts?.length) { renameSync(file, join(dataDir, `contest-archive-${String(saved.id).replace(/[^\w-]/g, '')}-${Date.now()}.json`)); console.error(`[contest] saved event ${saved.id} does not match the settings (${cfg.id}); archived it`); }
+  }
   // the challenge lineups come from the saved frozen board, so every run in the event plays the same coins
   c ??= C.newContest(cfg, freezePool(cfg.id, cfg.startsAt, frozenBoard));
   // prize settings follow the environment until winners are confirmed
@@ -37,6 +43,8 @@ export function contestApi({ dataDir, frozenBoard, now, env = process.env, rpc }
   const payCfg = payoutConfig(env);
   const pay = payoutEngine({ cfg: payCfg, rpc, save, now, crash: testCrash(payCfg, dataDir, env) });
   let payAt = 0;
+  // what the public rules say about sending: automatic only once this server can actually send
+  const payMode = () => (pay.sending() ? "auto" : "manual");
   // each scored run's input log is kept beside the event, so any result can be replayed again during review
   const runsDir = join(dataDir, 'contest-runs');
   const keepLog = (runId, log) => { try { mkdirSync(runsDir, { recursive: true }); writeFileSync(join(runsDir, `${String(runId).replace(/[^\w-]/g, '')}.json`), JSON.stringify(log)); } catch {} };
@@ -56,12 +64,15 @@ export function contestApi({ dataDir, frozenBoard, now, env = process.env, rpc }
       if (t - payAt >= 3000) { payAt = t; pay.step(c).catch(() => {}); }
     },
     payouts: pay,
+    status: () => C.statusOf(c, now()),
+    // for /healthz: no addresses or keys, only whether payouts are on, on which cluster, and whether this server can send
+    payoutStatus: () => ({ mode: payCfg.mode, cluster: payCfg.cluster || null, sending: pay.sending(), problems: payCfg.problems.length }),
     async handle(req, res, url, { send, body, ip }) {
       const parts = url.pathname.split('/').filter(Boolean).slice(2); // after api/contest
       const t = now();
       C.expireRuns(c, t); if (C.freeze(c, t)) save();
       const token = url.searchParams.get('token') || undefined;
-      if (req.method === 'GET' && !parts.length) return send(res, 200, { ...C.publicView(c, { token, now: t }), preview });
+      if (req.method === 'GET' && !parts.length) return send(res, 200, { ...C.publicView(c, { token, now: t }), preview, payouts: payMode() });
       if (req.method === 'GET' && parts[0] === 'runs' && parts[1]) {
         const { r } = C.runFor(c, { token, runId: parts[1] });
         return send(res, 200, { run: { id: r.id, n: r.n, of: c.attempts, state: r.state, seed: r.seed, rulesVersion: r.rulesVersion, issuedAt: r.issuedAt, expiresAt: r.expiresAt, score: r.score }, lineups: c.lineups, names: ['You', 'Bot 1'], contest: { id: c.id, name: c.name, endsAt: c.endsAt, verification: c.verification, practice: !c.prizes.approved } });
@@ -75,17 +86,17 @@ export function contestApi({ dataDir, frozenBoard, now, env = process.env, rpc }
         const recent = (entries.get(key) ?? []).filter((x) => t - x < day);
         if (recent.length >= ENTRIES_PER_IP_PER_DAY && !preview) return send(res, 429, { error: 'too_many', message: 'Too many entries from this connection today.' });
         const e = C.enter(c, { name: b.name, now: t }); recent.push(t); entries.set(key, recent); save();
-        return send(res, 201, { token: e.token, view: ({ ...C.publicView(c, { token: e.token, now: t }), preview }) });
+        return send(res, 201, { token: e.token, view: ({ ...C.publicView(c, { token: e.token, now: t }), preview, payouts: payMode() }) });
       }
-      if (parts[0] === 'name') { C.rename(c, { token: b.token, name: b.name }); save(); return send(res, 200, ({ ...C.publicView(c, { token: b.token, now: t }), preview })); }
+      if (parts[0] === 'name') { C.rename(c, { token: b.token, name: b.name }); save(); return send(res, 200, ({ ...C.publicView(c, { token: b.token, now: t }), preview, payouts: payMode() })); }
       if (parts[0] === 'runs' && !parts[1]) { const r = C.startRun(c, { token: b.token, now: t }); save(); return send(res, 201, { runId: r.id, n: r.n, of: c.attempts }); }
       if (parts[0] === 'runs' && parts[2] === 'finish') {
         const r = C.finishRun(c, { token: b.token, runId: parts[1], log: b.log, report: b.report, now: t });
         if (r.verified) keepLog(r.id, b.log);
         save();
-        return send(res, 200, { run: { id: r.id, n: r.n, state: r.state, score: r.score, verified: !!r.verified }, view: ({ ...C.publicView(c, { token: b.token, now: t }), preview }) });
+        return send(res, 200, { run: { id: r.id, n: r.n, state: r.state, score: r.score, verified: !!r.verified }, view: ({ ...C.publicView(c, { token: b.token, now: t }), preview, payouts: payMode() }) });
       }
-      if (parts[0] === 'wallet') { C.submitWallet(c, { token: b.token, address: b.address, now: t }); save(); return send(res, 200, ({ ...C.publicView(c, { token: b.token, now: t }), preview })); }
+      if (parts[0] === 'wallet') { C.submitWallet(c, { token: b.token, address: b.address, now: t }); save(); return send(res, 200, ({ ...C.publicView(c, { token: b.token, now: t }), preview, payouts: payMode() })); }
       return send(res, 404, { error: 'not_found' });
     },
   };
@@ -106,6 +117,7 @@ export function contestApi({ dataDir, frozenBoard, now, env = process.env, rpc }
     else if (act === 'approve-payouts') { await pay.approve(c, { hash: String(b.hash ?? ''), now: t }); pay.step(c).catch(() => {}); return send(res, 200, view()); }
     else if (act === 'pause-payouts') { pay.pause(c, true, t); return send(res, 200, view()); }
     else if (act === 'resume-payouts') { pay.pause(c, false, t); return send(res, 200, view()); }
+    else if (act === 'check-payouts') { await pay.probe(c, t); return send(res, 200, view()); }
     else if (act === 'retry-payout') { pay.retry(c, Number(b.place), t); return send(res, 200, view()); }
     else if (preview && act === 'seed') seedTestEntrants(c, t, Math.min(30, Number(b.count) || 12));
     else if (preview && act === 'closeout') C.simulateCloseout(c, t);

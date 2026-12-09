@@ -178,6 +178,9 @@ a deploy or restart there wipes `DATA_DIR`. A prized event needs a persistent di
 | `PAYOUT_SECRET_KEY` | unset | the prize wallet keypair, as a host secret only (base58 or JSON byte array) |
 | `PAYOUT_ALLOW_MAINNET` | unset | `1` is also needed before anything is sent on mainnet |
 | `PAYOUT_RPC_URL` | the cluster's public endpoint | optional keyed RPC for payouts |
+| `TOKEN_MINT` | unset (hidden) | the official token mint; shows the CA strip (label, copy button, Solscan and DEX Screener links) on Home and the challenge page |
+| `TOKEN_SYMBOL` | unset | ticker for the CA label, without `$` |
+| `TOKEN_PUMPFUN` | unset | `1` adds a Pump.fun link to the CA strip |
 | `CONTEST_PREVIEW` | unset | `1`: practice only, test entrants, simulated closeout, test wallets and signatures |
 | `DATA_DIR` | `./data` | where the event and run logs are stored |
 | `PUBLIC_URL` | `https://bagbreach.com` | canonical origin for `<link rel=canonical>` and `og:url` |
@@ -189,3 +192,21 @@ fixed prize schedule funded by the organizer; open only where such contests are 
 excluded jurisdictions, organizer and family excluded), tax responsibility of winners, the organizer's right to
 disqualify for cheating or duplicate entries, and the payout window. Have these reviewed by qualified counsel for
 the intended jurisdictions before the event is promoted.
+
+## Go-live mechanics (checked in a local rehearsal)
+
+- **Start time.** The event opens exactly at `CONTEST_START` and closes `CONTEST_HOURS` later; until then Home and the
+  challenge page say "Opens soon · entry closed" with a countdown, and entry is refused. Set `CONTEST_START` a few
+  minutes after the deploy will finish (Render deploys here take 25–55 s; allow 10 minutes), so a slow deploy never
+  shortens the 24 hours. Rehearsal: start set 3 minutes ahead, entry refused before, first entry accepted 1 s after.
+- **Never change `CONTEST_START`, `CONTEST_HOURS` or the rules after entries arrive.** A saved event that no longer
+  matches the settings is archived as `contest-archive-<id>-<time>.json` (never overwritten), and a new empty event
+  starts in its place: the standings would restart.
+- **Storage.** `/healthz` shows `storage.dir` (must be `/var/data` on Render), the marker's `createdAt` and `boots`.
+  After a deploy the same `createdAt` with a higher `boots` proves the disk persisted. Rehearsal: an entry and its open
+  run survived a restart.
+- **Payout readiness while sending is off.** With `PAYOUT_MODE=auto`, `PAYOUT_CLUSTER=mainnet-beta`, `PAYOUT_FROM` and
+  `PAYOUT_SECRET_KEY` set but not `PAYOUT_ALLOW_MAINNET`, nothing can be sent; the organizer page's "Check prize wallet
+  (read only)" confirms the network, that the key belongs to the wallet, and the finalized balance against what is
+  needed. The public rule line says "by hand" until sending is enabled, then "sent automatically".
+- **CA.** Hidden until `TOKEN_MINT` is set; an invalid mint shows nothing.

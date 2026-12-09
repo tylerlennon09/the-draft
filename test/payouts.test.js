@@ -236,3 +236,18 @@ test('approval: the exact list shown, no test rows on mainnet, and approved plac
   const c2 = contest();
   await assert.rejects(m.approve(c2, { hash: m.pending(c2).hash, now: 1 }), /Test rows/);
 });
+
+test('the read-only wallet check works while mainnet sending is disabled, and sends nothing', async () => {
+  const kp = keypair(); const ch = fakeChain({ genesis: CLUSTERS['mainnet-beta'].genesis });
+  ch.balances.set(kp.address, 2_510_000_000);
+  const cfg = payoutConfig({ PAYOUT_MODE: 'auto', PAYOUT_CLUSTER: 'mainnet-beta', PAYOUT_FROM: kp.address, PAYOUT_SECRET_KEY: kp.json });
+  const eng = payoutEngine({ cfg, rpc: ch.rpc, save: () => {} });
+  assert.equal(eng.sending(), false);
+  const c = { id: 'x', review: { confirmedAt: null }, prizes: { lamports: [...PRIZE_LAMPORTS] }, payouts: [], audit: [] };
+  const r = await eng.probe(c, 1);
+  assert.deepEqual([r.clusterOk, r.signerMatches, r.funded, r.ok, r.needed], [true, true, true, true, PRIZE_POOL_LAMPORTS + 10 * FEE_LAMPORTS + RENT_RESERVE_LAMPORTS]);
+  ch.balances.set(kp.address, PRIZE_POOL_LAMPORTS);
+  assert.equal((await eng.probe(c, 2)).funded, false);
+  await eng.step(c); assert.equal(ch.sends, 0);
+  assert.equal(eng.view(c).probe.at, 2);
+});

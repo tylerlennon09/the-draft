@@ -65,6 +65,11 @@ export const RULE_LINES = [
   'To place you need at least one won run. Places nobody qualifies for stay empty.',
   "Prizes are paid in SOL by hand from the organizer's prize wallet after the cutoff, once the final standings are reviewed and confirmed. Each payout is published with its transaction signature.",
 ];
+/** The last rule line, by how this server pays (`payouts` in /api/contest): by hand, or sent automatically after approval. */
+export const PAYOUT_RULE = Object.freeze({
+  manual: RULE_LINES.at(-1),
+  auto: "Prizes are paid in SOL from the organizer's prize wallet after the cutoff. The organizer reviews flagged runs, confirms the final standings and approves each winner's address; the payouts are then sent automatically. Each payout is published with its transaction signature once it is final on chain.",
+});
 
 /** Why a round ended, from the arena's own wording (breach-rules.js). */
 export function roundKind(why) {

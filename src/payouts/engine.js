@@ -220,13 +220,34 @@ export function payoutEngine({ cfg, rpc = cfg.rpcUrl ? rpcClient(cfg.rpcUrl) : n
     } finally { busy = false; }
   }
 
+  /**
+   * Read-only readiness check, also while sending is disabled: the RPC is the named cluster, the key belongs to the
+   * prize wallet, and the finalized balance covers every award not yet sent (all ten before approval), a fee each and
+   * the rent reserve. Sends nothing.
+   */
+  let probeResult = null;
+  async function probe(c, t = now()) {
+    const r = { at: t, cluster: cfg.cluster || null, from: cfg.from, signerMatches: !!cfg.signer && cfg.signer.address === cfg.from };
+    try {
+      if (!rpc || !CLUSTERS[cfg.cluster]) throw new Error('No payout cluster configured.');
+      const g = await rpc.genesisHash(); r.clusterOk = g === CLUSTERS[cfg.cluster].genesis;
+      r.balance = cfg.from ? await rpc.balance(cfg.from) : null;
+      const unsent = c.payouts.length ? c.payouts.filter((p) => p.status !== 'sent').map((p) => p.lamports) : [...c.prizes.lamports];
+      r.needed = unsent.reduce((s, l) => s + l + FEE_LAMPORTS, 0) + RENT_RESERVE_LAMPORTS;
+      r.funded = r.balance != null && r.balance >= r.needed;
+    } catch (e) { r.error = String(e.message).slice(0, 200); }
+    r.ok = !!(r.clusterOk && r.signerMatches && r.funded);
+    probeResult = r; return r;
+  }
+
   function view(c) {
     return {
+      probe: probeResult,
       mode: cfg.mode, cluster: cfg.cluster || null, from: cfg.from, problems: cfg.problems, explorer: cfg.explorer, ready: !!ready(),
       paused: !!c.autopay?.paused, lastError: c.autopay?.lastError ?? null, lastCheck: c.autopay?.lastCheck ?? null, approvals: c.autopay?.approvals ?? [],
       pending: c.review.confirmedAt ? pending(c) : null,
     };
   }
 
-  return { step, approve, pause, retry, view, pending, get busy() { return busy; } };
+  return { step, approve, pause, retry, view, pending, probe, sending: () => !!ready(), get busy() { return busy; } };
 }

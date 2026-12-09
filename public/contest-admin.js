@@ -74,6 +74,8 @@ function paintAuto(confirmed) {
   const chk = a.lastCheck ? ` Last balance check: ${sol(a.lastCheck.balance)} held, ${sol(a.lastCheck.needed)} needed for what is left (${when(a.lastCheck.at)}).` : '';
   $('#auto-state').innerHTML = a.problems.length ? `<span class="ad-warn">Cannot send: ${esc(a.problems.join(' '))}</span>`
     : `${a.cluster === 'mainnet-beta' ? '<b>Mainnet: real SOL.</b> ' : '<b>Devnet: test SOL only.</b> '}${a.paused ? '<span class="ad-warn">Sending is paused.</span> ' : ''}${a.lastError ? `<span class="ad-warn">${esc(a.lastError)}</span> ` : ''}${esc(chk)}`;
+  const pr = a.probe;
+  if (pr) $('#auto-state').innerHTML += `<br>Wallet check ${esc(when(pr.at))}: ${pr.error ? `<span class="ad-warn">${esc(pr.error)}</span>` : `network ${pr.clusterOk ? `is ${esc(pr.cluster)} ✓` : '<span class="ad-warn">does not match</span>'} · key ${pr.signerMatches ? 'belongs to this wallet ✓' : '<span class="ad-warn">does not match the wallet</span>'} · finalized balance ${sol(pr.balance)}, needed ${sol(pr.needed)} ${pr.funded ? '✓' : '<span class="ad-warn">short</span>'}`} · <b>${pr.ok ? 'Ready to pay' : 'Not ready'}</b>${a.problems.length ? ' (sending disabled until the problem above is cleared)' : ''}`;
   const pend = a.pending;
   $('#auto-approve').innerHTML = !confirmed ? '<p class="muted">Confirm the winners first. Then approve the payout list here once; the server sends each award, waits until it is final on chain and records its signature.</p>'
     : !pend?.rows.length ? (pend?.waiting.length ? `<p class="muted">Waiting for an address from place ${pend.waiting.join(', ')}. Approve them when they arrive.</p>` : '')
@@ -107,6 +109,7 @@ document.addEventListener('click', (e) => {
   else if (d.clear) act('/clear', { runId: d.clear }, 'Flag cleared: the run counts.');
   else if (d.exclude) { const reason = prompt('Why exclude this run?', 'Excluded after review'); if (reason) act('/flag', { runId: d.exclude, reason, exclude: true }, 'Run excluded from the standings.'); }
   else if (d.approve) { const p = v.autopay.pending, total = sol(p.rows.reduce((s, r) => s + r.lamports, 0)); if (confirm(`Send ${p.rows.length} payouts, ${total} in all, from ${v.autopay.from} on ${v.autopay.cluster}?\n\nThe addresses are locked and the server starts sending now.`)) act('/approve-payouts', { hash: d.approve }, 'Approved. Sending has started; each row updates when its transfer is final on chain.'); }
+  else if (d.act === 'check-payouts') act('/check-payouts', {}, 'Prize wallet checked (read only; nothing sent).');
   else if (d.act === 'pause-payouts') act('/pause-payouts', {}, 'Sending paused. Anything already in flight is still settled and recorded.');
   else if (d.act === 'resume-payouts') act('/resume-payouts', {}, 'Sending resumed.');
   else if (d.retry) { if (confirm(`Retry place ${d.retry}? Check the cause first (the reason is in the decisions list).`)) act('/retry-payout', { place: Number(d.retry) }, 'Queued again. Resume sending to continue.'); }

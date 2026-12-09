@@ -55,6 +55,8 @@
         </div>
       </form>
       <p class="hx-setup" id="setup-note" hidden></p>
+      <!-- official token CA: filled from /api/site (token.js) only once TOKEN_MINT is set -->
+      <div class="ca-strip" data-ca hidden></div>
       <p class="home-play-note" id="home-play-note">With a friend, you draft together. The arena is solo practice for each of you against Bot 1.</p>
       <div id="home-resume" class="home-resume" hidden></div>
     </div>
@@ -238,5 +240,6 @@
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="/app.js"></script>
 <script type="module" src="/home-challenge.js"></script>
+<script type="module" src="/token.js"></script>
 </body>
 </html>
