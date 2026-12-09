@@ -74,7 +74,7 @@ export function newContest(config, pool) {
   return { ...config, lineups: challengeLineups(pool), entrants: [], runs: [], frozenAt: null, frozen: null, review: { flags: {}, dq: {}, confirmedAt: null, notes: [] }, payouts: [], audit: [] };
 }
 /** Every organizer decision and every recorded payout, in order, kept with the event. */
-function audit(c, now, action, detail = {}) { (c.audit ??= []).push({ at: now, action, ...detail }); }
+export function audit(c, now, action, detail = {}) { (c.audit ??= []).push({ at: now, action, ...detail }); }
 
 export function statusOf(c, now) {
   if (c.scheduled === false) return 'unscheduled';
@@ -257,7 +257,7 @@ export function confirmWinners(c, { now }) {
   audit(c, now, 'confirm', { places: c.payouts.map((p) => [p.place, p.entrantId, p.lamports]) });
   return c.payouts;
 }
-function setStatus(p, status, now, extra = {}) { p.status = status; p.history.push({ at: now, status, ...extra }); }
+export function setStatus(p, status, now, extra = {}) { p.status = status; p.history.push({ at: now, status, ...extra }); }
 
 /** A wallet address a payout can go to: a base58 public key on the ed25519 curve (a program-derived address is not a wallet). */
 export function isWallet(a) { return isMint(a) && isOnCurve(base58Decode(a)); }
@@ -272,6 +272,7 @@ export function submitWallet(c, { token, address, now }) {
   if (!isWallet(a)) err(400, 'bad_address', 'That is not a Solana wallet address. Paste the public address of your wallet.');
   const p = c.payouts.find((x) => x.entrantId === e.id) ?? err(409, 'not_winner', 'Addresses are collected from confirmed winners only.');
   if (p.status === 'sent') err(409, 'sent', 'This award is already sent.');
+  if (p.auto) err(409, 'approved', 'This address is approved for payout and can no longer change. Contact the organizer.');
   // one wallet, one place: a second entry by the same person cannot collect twice
   if (c.payouts.some((x) => x !== p && x.wallet === a)) err(409, 'wallet_in_use', 'That address is already given for another place. Each wallet can collect one award.');
   e.wallet = a; p.wallet = a; p.walletConfirmed = false; setStatus(p, 'wallet_submitted', now);
@@ -294,6 +295,8 @@ export function recordPayout(c, { place, tx, to, lamports, now }) {
   const p = c.payouts.find((x) => x.place === place) ?? err(404, 'no_payout', 'No such place.');
   const sig = String(tx ?? '').trim();
   if (p.status === 'sent') { if (p.tx === sig) return { payout: p, repeated: true }; err(409, 'already_sent', `Place ${place} is already recorded as sent with another signature.`); }
+  // a place approved for automatic payout is recorded only by the sender, from the chain, so it can never be paid twice
+  if (p.auto) err(409, 'auto', `Place ${place} is paid automatically. Pause payouts and check the ledger instead of recording it by hand.`);
   if (!p.walletConfirmed) err(409, 'wallet_unconfirmed', 'Confirm the winner\'s address first.');
   if (String(to ?? '').trim() !== p.wallet) err(400, 'wrong_recipient', 'The recipient is not the confirmed address for this place.');
   if (!Number.isSafeInteger(lamports) || lamports !== p.lamports) err(400, 'wrong_amount', `The amount must be exactly ${p.lamports} lamports (${solText(p.lamports)}).`);
@@ -332,6 +335,7 @@ export function publicView(c, { token, now }) {
       payout: c.payouts.find((p) => p.entrantId === e.id) ? (({ place, lamports, wallet, walletConfirmed, status, test, tx }) => ({ place, wallet, walletConfirmed, status, test, lamports, sol: solText(lamports), tx }))(c.payouts.find((p) => p.entrantId === e.id)) : null,
     } : null,
     // confirmed winners are public, with each sent payout's transaction signature so anyone can check it on chain
+    explorer: c.autopay?.cluster === 'devnet' ? '?cluster=devnet' : '',
     winners: c.review.confirmedAt ? c.payouts.map(({ place, name, lamports, status, test, tx }) => ({ place, name, status, test, lamports, sol: solText(lamports), tx: tx ?? null })) : null,
     live,
   };
@@ -344,6 +348,7 @@ export function adminView(c, now) {
     board: (c.frozen ?? standings(c)).map((r) => ({ ...r, dq: c.review.dq[r.id] ?? null })),
     disqualified: Object.entries(c.review.dq).map(([id, d]) => ({ id, name: c.entrants.find((e) => e.id === id)?.name, ...d })),
     runs: c.runs.map(({ id, entrantId, n, state, issuedAt, closedAt, score, verified, steps, logHash: h }) => ({ id, entrantId, name: c.entrants.find((e) => e.id === entrantId)?.name, n, state, issuedAt, closedAt, verified: !!verified, steps: steps ?? null, logHash: h ?? null, win: score?.win ?? 0, points: score?.points ?? 0, flags: score?.flags ?? [], errors: score?.errors ?? [], review: c.review.flags[id] ?? null })),
-    payouts: c.payouts.map((p) => ({ ...p, sol: solText(p.lamports) })), review: { confirmedAt: c.review.confirmedAt, notes: c.review.notes }, audit: c.audit ?? [], prizesConfig: c.prizes,
+    // the signed bytes are left out: the ledger shows each attempt's signature and state
+    payouts: c.payouts.map((p) => ({ ...p, sol: solText(p.lamports), auto: p.auto ? { ...p.auto, attempts: p.auto.attempts.map(({ wire, ...a }) => a) } : null })), review: { confirmedAt: c.review.confirmedAt, notes: c.review.notes }, audit: c.audit ?? [], prizesConfig: c.prizes,
   };
 }

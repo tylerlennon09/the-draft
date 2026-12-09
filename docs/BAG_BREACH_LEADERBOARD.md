@@ -113,6 +113,48 @@ Every run's input log is kept in `DATA_DIR/contest-runs/<run id>.json` for revie
   second signature for a sent place is refused.
 - Every confirm, wallet confirmation and payout is in the audit log with a timestamp.
 
+## Automatic payouts (`src/payouts/`, off unless `PAYOUT_MODE=auto`)
+
+With automatic payouts on, the organizer still reviews flagged runs and confirms the winners. Then, once, they
+approve the payout list on `/contest-admin.html`: places, recipient addresses and amounts, from the prize wallet, on
+the named cluster. The page sends the hash of exactly the list it showed; if anything changed since, approval is
+refused. Approved addresses are locked. Places still waiting for an address are left out and approved later the same
+way. After approval the server sends each award from a **dedicated prize wallet** and records it as sent only when
+the transfer is finalized and its contents check out (from the prize wallet, to the approved address, exactly the
+award, no error). Each signature is shown in the ledger and on the public standings with a Solscan link.
+
+How a payout is never sent twice:
+
+- **Write-ahead.** Each transfer is signed and saved to disk (flushed) with its signature and the last block height
+  its blockhash is valid for, before it is broadcast.
+- **One live attempt per place.** While an attempt could still land, only the same signed bytes are rebroadcast:
+  same signature, so the network includes it at most once. A new attempt is made only once the old one is proven
+  dead: its blockhash expired at finalized height and the signature is not on chain.
+- **Memo check.** Each transfer carries the memo `bag-breach <event> place <n> <lamports> <address prefix>`. Before any
+  new attempt the server looks for it in the prize wallet's finalized history and adopts a match instead of sending.
+- **Reconcile first.** Every pass, and every restart, settles in-flight attempts before anything new is sent.
+- **Stop on surprises.** An on-chain failure, or a finalized transfer that does not match its payout, marks the place
+  failed and pauses all sending. The organizer checks the cause, then retries that place and resumes.
+- Manual recording is refused for a place approved for automatic payout.
+
+Funding is checked (finalized balance) before every transfer: all unsent approved awards, a 5,000-lamport fee each
+and the wallet's rent reserve (890,880 lamports) must be covered, or nothing is sent and the ledger says why.
+
+The key: `PAYOUT_SECRET_KEY` is set only in the host's secret settings (Render: Environment, as a secret), is read once
+at start, removed from the process environment, and never saved, logged or returned. `PAYOUT_FROM` names the wallet
+it must belong to. Use a wallet created only for prizes and funded with the pool plus a little for fees, never the dev
+wallet. The server checks the RPC's genesis hash against the named cluster before approving or sending.
+
+Turning it on for mainnet, in order: run `node tools/devnet-payouts.js <devnet-keypair.json>` and see it pass; create
+and fund the dedicated prize wallet; set `PAYOUT_MODE=auto`, `PAYOUT_CLUSTER=mainnet-beta`, `PAYOUT_FROM`,
+`PAYOUT_SECRET_KEY` and `PAYOUT_ALLOW_MAINNET=1`; check the organizer page shows the right wallet and no problems.
+Render services with a disk stop the old instance before starting a new one, so two servers never send at once.
+
+The devnet run (`tools/devnet-payouts.js`) pays all ten places on devnet while the server is made to crash after
+signing place 2, after broadcasting place 4 and after place 6 is final but before it is recorded, and with every
+broadcast of place 8's first transfer lost. It then checks each payout on chain independently and restarts once more
+to check nothing else goes out. `PAYOUT_TEST_CRASH` and `PAYOUT_TEST_DROP` work on devnet only.
+
 ## Persistence
 
 `DATA_DIR/contest.json` holds the event, entrants, runs, flags, review decisions, frozen standings, payouts and the
@@ -130,6 +172,12 @@ a deploy or restart there wipes `DATA_DIR`. A prized event needs a persistent di
 | `CONTEST_ADMIN_KEY` | unset | organizer key; unset turns organizer routes off (404) |
 | `CONTEST_PRIZES_APPROVED` | unset | `1`: the pool is funded and the rules approved. Opens entry (with `CONTEST_START`) and makes ledger rows real. Ignored in preview |
 | `SOLANA_RPC_URL` | unset | optional keyed Solana RPC for the live coin board, tried first. Without it the board uses the public endpoint, then `solana.publicnode.com` |
+| `PAYOUT_MODE` | unset (manual) | `auto`: send approved payouts from the prize wallet (see "Automatic payouts") |
+| `PAYOUT_CLUSTER` | unset | `devnet` or `mainnet-beta`; checked against the RPC's genesis hash |
+| `PAYOUT_FROM` | unset | the prize wallet's public address |
+| `PAYOUT_SECRET_KEY` | unset | the prize wallet keypair, as a host secret only (base58 or JSON byte array) |
+| `PAYOUT_ALLOW_MAINNET` | unset | `1` is also needed before anything is sent on mainnet |
+| `PAYOUT_RPC_URL` | the cluster's public endpoint | optional keyed RPC for payouts |
 | `CONTEST_PREVIEW` | unset | `1`: practice only, test entrants, simulated closeout, test wallets and signatures |
 | `DATA_DIR` | `./data` | where the event and run logs are stored |
 | `PUBLIC_URL` | `https://bagbreach.com` | canonical origin for `<link rel=canonical>` and `og:url` |

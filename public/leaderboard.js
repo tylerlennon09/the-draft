@@ -14,7 +14,9 @@ let view = null, skew = 0;
 const STATUS = {
   unscheduled: 'Not scheduled yet', upcoming: 'Opens soon', live: 'Live', closing: 'Closing: last runs finishing', frozen: 'Frozen for review', confirmed: 'Winners confirmed',
 };
-const PAY = { awaiting_wallet: 'Waiting for address', wallet_submitted: 'Address received, organizer checking', ready: 'Address confirmed, payout pending', sent: 'Sent' };
+const PAY = { awaiting_wallet: 'Waiting for address', wallet_submitted: 'Address received, organizer checking', ready: 'Address confirmed, payout pending', approved: 'Approved, payout queued', sending: 'Sending on chain', failed: 'Payout delayed, organizer checking', sent: 'Sent' };
+// automatic payouts move approved -> sending -> sent; on the step list they stand in for the payout-pending step
+const STEP_OF = { approved: 'ready', sending: 'ready', failed: 'ready' };
 
 async function api(path, body) {
   const r = await fetch(`/api/contest${path}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
@@ -72,7 +74,7 @@ function paint() {
   } else if (!open) body.innerHTML = `<p class="muted">${v.status === 'unscheduled' ? '<b>Entry is closed.</b> The first 24-hour challenge is not scheduled yet: the start time is announced here first. The prizes and rules on this page are the ones it will use. Practice any time from Play.' : v.status === 'upcoming' ? 'Entry opens when the challenge starts.' : 'Entry is closed. The standings are frozen.'}</p>`, body.hidden = false;
   // winners (after confirmation), each sent payout with its transaction signature
   if (v.winners) {
-    $('#board-state').innerHTML += ` · <span class="lb-winners">Final: ${v.winners.map((w) => `${placeName(w.place)} ${esc(w.name)} (${esc(w.sol ?? '')}, ${esc(PAY[w.status] ?? w.status)}${w.tx ? ` <a class="mono" href="https://solscan.io/tx/${encodeURIComponent(w.tx)}" rel="noopener" target="_blank">${esc(w.tx.slice(0, 8))}…</a>` : ''}${w.test ? ', test' : ''})`).join(' · ')}</span>`;
+    $('#board-state').innerHTML += ` · <span class="lb-winners">Final: ${v.winners.map((w) => `${placeName(w.place)} ${esc(w.name)} (${esc(w.sol ?? '')}, ${esc(PAY[w.status] ?? w.status)}${w.tx ? ` <a class="mono" href="https://solscan.io/tx/${encodeURIComponent(w.tx)}${v.explorer ?? ''}" rel="noopener" target="_blank">${esc(w.tx.slice(0, 8))}…</a>` : ''}${w.test ? ', test' : ''})`).join(' · ')}</span>`;
   }
   // challenge
   $('#seed-line').innerHTML = `Seed <span class="mono">${esc(v.seed)}</span> · round 1 you attack, round 2 you defend, a split plays one short deciding round.`;
@@ -84,12 +86,12 @@ function runText(r) {
 }
 function payoutBox(p) {
   if (!p) return '';
-  const steps = ['awaiting_wallet', 'wallet_submitted', 'ready', 'sent'], at = steps.indexOf(p.status);
+  const steps = ['awaiting_wallet', 'wallet_submitted', 'ready', 'sent'], at = steps.indexOf(STEP_OF[p.status] ?? p.status);
   return `<section class="lb-payout" aria-label="Your prize">
     <h3>You placed ${placeName(p.place)}${p.test ? ' <span class="mock">test data</span>' : ''}</h3>
     <p>Prize: <b>${esc(p.sol ?? '')}</b>${p.tx ? ` · sent, signature <span class="mono">${esc(p.tx.slice(0, 8))}…</span>` : ''}</p>
-    <ol class="lb-steps">${steps.map((s, k) => `<li class="${k < at ? 'done' : k === at ? 'now' : ''}">${esc(PAY[s])}</li>`).join('')}</ol>
-    ${p.status !== 'sent' ? `<form id="f-wallet" class="lb-row"><label class="sr" for="wallet">Solana address</label><input id="wallet" class="mono" placeholder="Your Solana public address" value="${esc(p.wallet ?? '')}" spellcheck="false" maxlength="64" required><button class="btn primary" type="submit">${p.wallet ? 'Update address' : 'Send address'}</button></form>
+    <ol class="lb-steps">${steps.map((s, k) => `<li class="${k < at ? 'done' : k === at ? 'now' : ''}">${esc(k === at && STEP_OF[p.status] ? PAY[p.status] : PAY[s])}</li>`).join('')}</ol>
+    ${p.status !== 'sent' && !STEP_OF[p.status] ? `<form id="f-wallet" class="lb-row"><label class="sr" for="wallet">Solana address</label><input id="wallet" class="mono" placeholder="Your Solana public address" value="${esc(p.wallet ?? '')}" spellcheck="false" maxlength="64" required><button class="btn primary" type="submit">${p.wallet ? 'Update address' : 'Send address'}</button></form>
       <p class="muted">Paste only your public address. Nobody from Bag Breach will ask you to sign, connect or approve anything.</p>` : ''}
   </section>`;
 }

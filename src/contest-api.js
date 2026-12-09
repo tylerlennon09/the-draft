@@ -1,6 +1,7 @@
 // HTTP routes for the 24-hour PvE leaderboard. State lives in src/contest.js; this file loads and saves it,
 // limits entries per address, and guards the organizer routes with CONTEST_ADMIN_KEY (unset = no organizer routes).
-import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, openSync, writeSync, fsyncSync, closeSync } from 'node:fs';
+import { payoutConfig, payoutEngine } from './payouts/engine.js';
 import { LIMITS } from './verify.js';
 import { join } from 'node:path';
 import { timingSafeEqual, createHash } from 'node:crypto';
@@ -10,7 +11,7 @@ import { seedTestEntrants } from './contest-testdata.js';
 
 const ENTRIES_PER_IP_PER_DAY = 3;
 
-export function contestApi({ dataDir, frozenBoard, now, env = process.env }) {
+export function contestApi({ dataDir, frozenBoard, now, env = process.env, rpc }) {
   const file = join(dataDir, 'contest.json');
   const preview = env.CONTEST_PREVIEW === '1';
   const cfg = C.contestConfig(env, now());
@@ -23,7 +24,19 @@ export function contestApi({ dataDir, frozenBoard, now, env = process.env }) {
   c.scheduled = cfg.scheduled;
   // written to a temporary file and renamed over the old one, so a crash mid-write never leaves half a file: a restart
   // picks up entries, runs, review decisions, the audit log and payout records exactly as last saved
-  const save = () => { if (!cfg.scheduled) return; mkdirSync(dataDir, { recursive: true }); const tmp = `${file}.tmp`; writeFileSync(tmp, JSON.stringify(c)); renameSync(tmp, file); };
+  // flushed to disk before the rename: the payout sender relies on a save having reached the disk before it
+  // broadcasts a transfer
+  const save = () => {
+    if (!cfg.scheduled) return;
+    mkdirSync(dataDir, { recursive: true }); const tmp = `${file}.tmp`;
+    const fd = openSync(tmp, 'w'); try { writeSync(fd, JSON.stringify(c)); fsyncSync(fd); } finally { closeSync(fd); }
+    renameSync(tmp, file);
+    try { const d = openSync(dataDir, 'r'); try { fsyncSync(d); } finally { closeSync(d); } } catch {} // a folder sync is not supported on Windows
+  };
+  // automatic payouts (src/payouts/engine.js): off unless PAYOUT_MODE=auto with a dedicated prize wallet
+  const payCfg = payoutConfig(env);
+  const pay = payoutEngine({ cfg: payCfg, rpc, save, now, crash: testCrash(payCfg, dataDir, env) });
+  let payAt = 0;
   // each scored run's input log is kept beside the event, so any result can be replayed again during review
   const runsDir = join(dataDir, 'contest-runs');
   const keepLog = (runId, log) => { try { mkdirSync(runsDir, { recursive: true }); writeFileSync(join(runsDir, `${String(runId).replace(/[^\w-]/g, '')}.json`), JSON.stringify(log)); } catch {} };
@@ -38,7 +51,11 @@ export function contestApi({ dataDir, frozenBoard, now, env = process.env }) {
 
   return {
     get state() { return c; },
-    tick() { const t = now(); if (C.freeze(c, t) | C.expireRuns(c, t)) save(); },
+    tick() {
+      const t = now(); if (C.freeze(c, t) | C.expireRuns(c, t)) save();
+      if (t - payAt >= 3000) { payAt = t; pay.step(c).catch(() => {}); }
+    },
+    payouts: pay,
     async handle(req, res, url, { send, body, ip }) {
       const parts = url.pathname.split('/').filter(Boolean).slice(2); // after api/contest
       const t = now();
@@ -75,7 +92,8 @@ export function contestApi({ dataDir, frozenBoard, now, env = process.env }) {
 
   async function admin(req, res, parts, { send, body, t }) {
     if (!isAdmin(req)) return send(res, adminKey ? 403 : 404, { error: 'forbidden', message: adminKey ? 'Organizer key required.' : 'Organizer review is off on this server.' });
-    if (req.method === 'GET') return send(res, 200, { ...C.adminView(c, t), preview });
+    const view = () => ({ ...C.adminView(c, t), autopay: pay.view(c), preview });
+    if (req.method === 'GET') return send(res, 200, view());
     const b = await body(req);
     const act = parts[0];
     if (act === 'flag') C.flagRun(c, { runId: b.runId, reason: b.reason, exclude: !!b.exclude, now: t });
@@ -84,13 +102,38 @@ export function contestApi({ dataDir, frozenBoard, now, env = process.env }) {
     else if (act === 'reinstate') C.reinstate(c, { entrantId: b.entrantId, now: t });
     else if (act === 'confirm') C.confirmWinners(c, { now: t });
     else if (act === 'confirm-wallet') C.confirmWallet(c, { place: b.place, now: t });
-    else if (act === 'payout') { const r = C.recordPayout(c, { place: b.place, tx: b.tx, to: b.to, lamports: b.lamports, now: t }); save(); return send(res, 200, { ...C.adminView(c, t), repeated: r.repeated, preview }); }
+    else if (act === 'payout') { const r = C.recordPayout(c, { place: b.place, tx: b.tx, to: b.to, lamports: b.lamports, now: t }); save(); return send(res, 200, { ...view(), repeated: r.repeated }); }
+    else if (act === 'approve-payouts') { await pay.approve(c, { hash: String(b.hash ?? ''), now: t }); pay.step(c).catch(() => {}); return send(res, 200, view()); }
+    else if (act === 'pause-payouts') { pay.pause(c, true, t); return send(res, 200, view()); }
+    else if (act === 'resume-payouts') { pay.pause(c, false, t); return send(res, 200, view()); }
+    else if (act === 'retry-payout') { pay.retry(c, Number(b.place), t); return send(res, 200, view()); }
     else if (preview && act === 'seed') seedTestEntrants(c, t, Math.min(30, Number(b.count) || 12));
     else if (preview && act === 'closeout') C.simulateCloseout(c, t);
     else if (preview && act === 'test-wallet') { const p = c.payouts.find((x) => x.place === b.place); const e = p && c.entrants.find((x) => x.id === p.entrantId); if (!e) return send(res, 404, { error: 'no_payout' }); C.submitWallet(c, { token: e.token, address: C.testWallet(), now: t }); }
     else if (preview && act === 'reset') { c = C.newContest(C.contestConfig(env, t), freezePool(cfg.id, cfg.startsAt, frozenBoard)); }
     else return send(res, 404, { error: 'not_found' });
     save();
-    return send(res, 200, { ...C.adminView(c, t), preview });
+    return send(res, 200, view());
   }
+}
+
+/**
+ * Devnet-only crash and network-loss hooks for testing interrupted payouts end to end:
+ *   PAYOUT_TEST_CRASH=after-prepare:2,after-send:4,before-mark-sent:6  exit the process at that point for that place
+ *   PAYOUT_TEST_DROP=3                                                  lose every broadcast of place 3's first attempt
+ * Each crash happens once (a marker file in the data folder records it). Ignored on any other cluster.
+ */
+function testCrash(cfg, dataDir, env) {
+  if (cfg.cluster !== 'devnet' || !(env.PAYOUT_TEST_CRASH || env.PAYOUT_TEST_DROP)) return () => {};
+  const crashes = String(env.PAYOUT_TEST_CRASH ?? '').split(',').filter(Boolean).map((x) => x.split(':'));
+  const drops = String(env.PAYOUT_TEST_DROP ?? '').split(',').filter(Boolean).map(Number);
+  return (point, p) => {
+    if (point === 'drop-send') return drops.includes(p.place) && p.auto.attempts.length === 1 ? 'drop' : undefined;
+    if (!crashes.some(([pt, pl]) => pt === point && Number(pl) === p.place)) return;
+    const mark = join(dataDir, `test-crash-${point}-${p.place}`);
+    if (existsSync(mark)) return;
+    writeFileSync(mark, String(Date.now()));
+    console.error(`[payout test] simulated crash at ${point} for place ${p.place}`);
+    process.exit(75);
+  };
 }
