@@ -21,9 +21,9 @@ test('home challenge: clock and action follow the event status', () => {
   assert.deepEqual(clockText({ status: 'live', endsAt: now + 3_723_000 }, now), ['Time left', '1:02:03']);
   assert.deepEqual(clockText({ status: 'upcoming', startsAt: now + 61_000 }, now), ['Opens in', '0:01:01']);
   assert.equal(clockText({ status: 'frozen' }, now)[0], 'Closed');
-  assert.equal(actionFor({ status: 'live', me: null }), 'Join the challenge · free');
+  assert.equal(actionFor({ status: 'live', me: null }), 'Play a scored match vs. Bot 1');
   assert.equal(actionFor({ status: 'live', me: { open: 'r1', left: 3 } }), 'Resume your scored run');
-  assert.equal(actionFor({ status: 'live', me: { open: null, left: 2 } }), 'Play a scored run · 2 left');
+  assert.equal(actionFor({ status: 'live', me: { open: null, left: 2 } }), 'Play a scored match vs. Bot 1 · 2 left');
   assert.equal(actionFor({ status: 'live', me: { open: null, left: 0 } }), 'See your standing');
   assert.equal(actionFor({ status: 'frozen', me: null }), 'See final standings');
 });

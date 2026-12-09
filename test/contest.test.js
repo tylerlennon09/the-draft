@@ -218,6 +218,13 @@ test('runs are bound to the event: same inputs twice are flagged, a run from an 
   const ra = startRun(c, { token: a.token, now: t }); finishRun(c, { token: a.token, runId: ra.id, log, verify, now: t += 200_000 });
   const rb = startRun(c, { token: b.token, now: t }); const fb = finishRun(c, { token: b.token, runId: rb.id, log, verify, now: t += 200_000 });
   assert.equal(fb.state, 'flagged'); assert.match(fb.score.flags.join(), /Same inputs as run/); assert.equal(fb.logHash, logHash(log));
+  // a copied win counts for nothing until the organizer restores it
+  const wins = (who) => standings(c).find((r) => r.id === who.id)?.wins;
+  assert.equal(wins(a), 1); assert.equal(wins(b), 0); assert.equal(c.review.flags[rb.id].excluded, true);
+  const ra2 = startRun(c, { token: a.token, now: t }); finishRun(c, { token: a.token, runId: ra2.id, log, verify, now: t += 200_000 });
+  assert.equal(wins(a), 1, 'the same entrant re-sending its own winning inputs on a new run adds nothing');
+  assert.throws(() => finishRun(c, { token: a.token, runId: ra.id, log, verify, now: t }), /already scored/);
+  clearFlag(c, { runId: rb.id, now: t }); assert.equal(wins(b), 1, 'the organizer can restore it');
   // the browser's own winner is compared, never scored
   const rc = startRun(c, { token: a.token, now: t }); const fc = finishRun(c, { token: a.token, runId: rc.id, log: { frames: [[1]], events: [] }, report: { winner: 1 }, verify, now: t += 200_000 });
   assert.equal(fc.score.win, 1); assert.match(fc.score.flags.join(), /different winner/);
