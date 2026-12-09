@@ -51,7 +51,13 @@
     <section aria-labelledby="ledger-title">
       <h2 id="ledger-title">Payout ledger <small id="ledger-note"></small></h2>
       <div class="lb-table-wrap"><table class="lb-table ad-table ad-ledger"><thead><tr><th>Place</th><th>Winner</th><th>Prize</th><th>Address</th><th>Status</th><th>Signature</th><th>Action</th></tr></thead><tbody id="ledger"></tbody></table></div>
-      <p class="muted">Payouts are sent by hand from the organizer's wallet, outside this page; nothing here sends funds. Record each one with what was actually sent: the recipient, the amount in lamports and the transaction signature. The recipient must match the confirmed address and the amount must be exactly the approved amount for the place. Recording the same signature again changes nothing; a signature already used, or a second signature for a sent place, is refused.</p>
+      <div class="ad-auto" id="auto" hidden>
+        <h3>Automatic payouts <small id="auto-line"></small></h3>
+        <p id="auto-state"></p>
+        <div id="auto-approve"></div>
+        <div class="ad-tools"><button class="btn" type="button" data-act="check-payouts">Check prize wallet (read only)</button><button class="btn" type="button" data-act="pause-payouts" id="auto-pause">Pause sending</button><button class="btn" type="button" data-act="resume-payouts" id="auto-resume">Resume sending</button></div>
+      </div>
+      <p class="muted" id="manual-note">Payouts are sent by hand from the organizer's wallet, outside this page; nothing here sends funds. Record each one with what was actually sent: the recipient, the amount in lamports and the transaction signature. The recipient must match the confirmed address and the amount must be exactly the approved amount for the place. Recording the same signature again changes nothing; a signature already used, or a second signature for a sent place, is refused.</p>
     </section>
     <section aria-labelledby="audit-title">
       <h2 id="audit-title">Decisions <small>newest first, kept with the event</small></h2>

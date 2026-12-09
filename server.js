@@ -10,6 +10,7 @@ import { createCustomService, boardRow, CUSTOM_LIMIT } from './src/custom.js';
 import { freezePool, useBoardSource, FROZEN_BOARD } from './src/pool.js';
 import { createBoardService } from './src/board/board.js';
 import { contestApi } from './src/contest-api.js';
+import { tokenConfig, storageCheck } from './src/site.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(ROOT, 'public');
@@ -29,6 +30,10 @@ const customRows = (mints) => [...new Set((Array.isArray(mints) ? mints : []).ma
 
 // The 24-hour PvE leaderboard (src/contest.js, docs/BAG_BREACH_LEADERBOARD.md).
 const contest = contestApi({ dataDir: DATA, frozenBoard: FROZEN_BOARD, now });
+// the data folder must be the persistent disk on Render: /healthz shows the marker's creation time and boot count
+const STORAGE = storageCheck(DATA);
+// the official token: hidden until TOKEN_MINT is set at go-live
+const TOKEN = tokenConfig();
 const clientIp = (req) => String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress || '';
 
 const rooms = new Map();
@@ -136,7 +141,9 @@ const server = http.createServer(async (req, res) => {
   // a malformed request line (e.g. GET //) must get a 400, never take the whole server down
   let url; try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400, { 'content-type': 'text/plain' }); return res.end('Bad request'); }
   try {
-    if (url.pathname === '/healthz') { const b = board.current(); return send(res, 200, { ok: true, rooms: rooms.size, commit: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7), board: { status: b.status, updatedAt: b.updatedAt, lastAttemptAt: b.lastAttemptAt && new Date(b.lastAttemptAt).toISOString(), lastError: b.lastError ?? null } }); }
+    if (url.pathname === '/healthz') { const b = board.current(); return send(res, 200, { ok: true, rooms: rooms.size, commit: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7), board: { status: b.status, updatedAt: b.updatedAt, lastAttemptAt: b.lastAttemptAt && new Date(b.lastAttemptAt).toISOString(), lastError: b.lastError ?? null },
+      storage: { dir: DATA, ...STORAGE }, contest: { id: contest.state.id, status: contest.status(), payouts: contest.payoutStatus() }, token: !!TOKEN }); }
+    if (url.pathname === '/api/site') return send(res, 200, { token: TOKEN });
     if (url.pathname.startsWith('/board-art/')) {
       const name = url.pathname.slice('/board-art/'.length);
       if (!/^[a-f0-9]{16}.(png|jpg|webp|gif)$/.test(name) || !board.artDir) return send(res, 404, { error: 'not_found' });
