@@ -65,6 +65,11 @@ export const RULE_LINES = [
   'To place you need at least one won run. Places nobody qualifies for stay empty.',
   "Prizes are paid in SOL by hand from the organizer's prize wallet after the cutoff, once the final standings are reviewed and confirmed. Each payout is published with its transaction signature.",
 ];
+/** The "Prizes" paragraph on the challenge page, by how this server pays (same switch as PAYOUT_RULE). */
+export const PRIZES_TEXT = Object.freeze({
+  manual: '2.5 SOL in all, before network fees: 1st 1 SOL, 2nd 0.5 SOL, 3rd 0.3 SOL, 4th to 10th 0.1 SOL each. After the cutoff the organizer reviews flagged runs, confirms the final standings, and sends each award by hand from the prize wallet to the address the winner submits. Each sent payout is listed with its transaction signature. Nobody will ask you to sign, connect or approve anything.',
+  auto: '2.5 SOL in all, before network fees: 1st 1 SOL, 2nd 0.5 SOL, 3rd 0.3 SOL, 4th to 10th 0.1 SOL each. After the cutoff the organizer reviews flagged runs, confirms the final standings and approves each winner\'s address. The awards are then sent automatically from the prize wallet, and each one is listed with its transaction signature once it is final on chain. Nobody will ask you to sign, connect or approve anything.',
+});
 /** The last rule line, by how this server pays (`payouts` in /api/contest): by hand, or sent automatically after approval. */
 export const PAYOUT_RULE = Object.freeze({
   manual: RULE_LINES.at(-1),

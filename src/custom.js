@@ -85,12 +85,13 @@ const MESSAGES = {
   blocked: 'That coin\'s name is not allowed on the board.',
 };
 
-export function createCustomService({ http = makeHttp({ gapMs: 300, timeoutMs: 8000 }), storeArt = async () => null, now = Date.now, onBoard = () => false } = {}) {
+export function createCustomService({ http = makeHttp({ gapMs: 300, timeoutMs: 8000 }), storeArt = async () => null, now = Date.now, onBoard = () => false, hidden = new Set() } = {}) {
   const cache = new Map(); // mint -> { at, review } | { at, error }
   async function lookup(raw) {
     const a = classifyAddress(raw);
     if (a.kind !== 'solana') fail(400, a.kind, MESSAGES[a.kind]);
     const mint = a.address, t = now(), hit = cache.get(mint);
+    if (hidden.has(mint)) fail(404, 'hidden', 'This coin is not available in Bag Breach.');
     if (hit?.review && t - hit.at < LOOKUP_TTL) return { ...hit.review, onBoard: onBoard(mint), cached: true };
     if (hit?.error && t - hit.at < MISS_TTL) fail(hit.status, hit.error, MESSAGES[hit.error]);
     let pairs;

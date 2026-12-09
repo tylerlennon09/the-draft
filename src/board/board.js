@@ -37,16 +37,20 @@ const pct = (v) => (Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v.toFixed(1)}%` 
 const age = (ms) => { const m = Math.round(ms / 60_000); return m < 60 ? `${m}m` : m < 48 * 60 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`; };
 const cleanText = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, max);
 
+/** Mints never shown on the live board or accepted by Add a coin by CA (BOARD_HIDE_MINTS, comma or space separated). */
+export const hiddenMints = (env = process.env) => new Set(String(env.BOARD_HIDE_MINTS ?? '').split(/[\s,]+/).filter(Boolean));
+
 /**
  * Pure: turn source results into ranked board rows. Returns { coins, rejected } where coins are sorted by cap,
  * deduped by mint and by ticker, and every coin has a mint, a Pump origin proof, a quote and a known cap.
  */
-export function rankCoins({ candidates, verified, quoted, at, minLiquidityUsd = DEFAULTS.minLiquidityUsd }) {
-  const rejected = { notPump: 0, noQuote: 0, unknownCap: 0, thin: 0, name: 0, ticker: 0, noArtSource: 0 };
+export function rankCoins({ candidates, verified, quoted, at, minLiquidityUsd = DEFAULTS.minLiquidityUsd, hidden = new Set() }) {
+  const rejected = { hidden: 0, notPump: 0, noQuote: 0, unknownCap: 0, thin: 0, name: 0, ticker: 0, noArtSource: 0 };
   const rows = [];
   const seenMint = new Set();
   for (const c of candidates) {
     if (seenMint.has(c.mint)) continue; seenMint.add(c.mint);
+    if (hidden.has(c.mint)) { rejected.hidden++; continue; }
     const v = verified.get(c.mint); if (!v) { rejected.notPump++; continue; }
     const q = quoted.get(c.mint); if (!q || !q.priceUsd) { rejected.noQuote++; continue; }
     const cap = Number.isFinite(v.supply) && v.supply > 0 ? q.priceUsd * v.supply : null;
@@ -108,11 +112,13 @@ export function createBoardService({ dataDir, frozen = null, http = makeHttp(), 
     ...opt,
   };
   const enabled = env.BOARD_LIVE !== '0';
+  // coins kept off the live board by mint (BOARD_HIDE_MINTS), e.g. a retired launch of our own token
+  const hidden = hiddenMints(env);
   const artDir = dataDir ? join(dataDir, 'board-art') : null;
   const file = dataDir ? join(dataDir, 'board-live.json') : null;
   const s = { good: null, lastAttemptAt: null, lastError: null, fails: 0, timer: null, running: null };
   if (file && existsSync(file)) {
-    try { const b = JSON.parse(readFileSync(file, 'utf8')); if (b?.mode === 'live' && b.cards?.length >= BOARD_SIZE) s.good = b; } catch { /* ignore a bad cache file */ }
+    try { const b = JSON.parse(readFileSync(file, 'utf8')); if (b?.mode === 'live' && b.cards?.length >= BOARD_SIZE && !b.cards.some((c) => hidden.has(c.mint))) s.good = b; } catch { /* ignore a bad cache file */ }
   }
 
   async function storeArt(url) {
@@ -130,7 +136,7 @@ export function createBoardService({ dataDir, frozen = null, http = makeHttp(), 
         const candidates = await discover(http);
         const verified = await verify(http, candidates.map((c) => c.mint));
         const quoted = await quotes(http, [...verified.keys()]);
-        const { coins, rejected } = rankCoins({ candidates, verified, quoted, at: t0, minLiquidityUsd: cfg.minLiquidityUsd });
+        const { coins, rejected } = rankCoins({ candidates, verified, quoted, at: t0, minLiquidityUsd: cfg.minLiquidityUsd, hidden });
         const picked = [];
         for (const c of coins) {
           if (picked.length === BOARD_SIZE) break;

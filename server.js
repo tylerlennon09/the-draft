@@ -8,7 +8,7 @@ import { createRoom, createSoloRoom, botAct, joinRoom, rename, pick, tick, commi
 import { createCustomService, boardRow, CUSTOM_LIMIT } from './src/custom.js';
 
 import { freezePool, useBoardSource, FROZEN_BOARD } from './src/pool.js';
-import { createBoardService } from './src/board/board.js';
+import { createBoardService, hiddenMints } from './src/board/board.js';
 import { contestApi } from './src/contest-api.js';
 import { tokenConfig, storageCheck } from './src/site.js';
 
@@ -24,7 +24,7 @@ useBoardSource(() => board.current());
 board.start();
 // Add a coin by CA (src/custom.js): reviewed coins are cached server-side; room creation never waits on DEX Screener.
 const onBoard = (mint) => !!board.current()?.board?.cards?.some((c) => c.mint === mint);
-const custom = createCustomService({ storeArt: (url) => board.storeArt(url), onBoard });
+const custom = createCustomService({ storeArt: (url) => board.storeArt(url), onBoard, hidden: hiddenMints() });
 const lookups = new Map(); // ip -> recent lookup times
 const customRows = (mints) => [...new Set((Array.isArray(mints) ? mints : []).map(String))].map((m) => custom.reviewed(m)).filter((r) => r && !onBoard(r.mint)).slice(0, CUSTOM_LIMIT).map(boardRow);
 
